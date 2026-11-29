@@ -14,7 +14,7 @@ A functional core under a thin argparse shell, so every module except `cli.py` c
 - Its Windows backend keeps one credential per service and moves the previous one to `<user>@<service>` on every write, leaving stale copies behind ([jaraco/keyring#545](https://github.com/jaraco/keyring/issues/545), open since 2021). `cmdkey /list` showed two copies of the index on a real machine; a rotated token would have left the old one in the store.
 - Its macOS backend updates by deleting and re-adding the item, which resets the item's access list and with it any "Always Allow". `SecItemUpdate` changes the item in place.
 
-Listing by target prefix with `CredEnumerate`, and by service with `SecItemCopyMatching` returning attributes only, is the pattern keytar shipped to VS Code for years. Targets persist with `CRED_PERSIST_LOCAL_MACHINE` because the enterprise default roams a token with the domain profile. Values are UTF-8 because keyring's UTF-16 halved Credential Manager's 2560-byte limit to 1280 characters.
+Listing by target prefix with `CredEnumerate`, and by service with `SecItemCopyMatching` returning attributes only, is the pattern keytar shipped to VS Code for years. Targets persist with `CRED_PERSIST_LOCAL_MACHINE` because the enterprise default roams a token with the domain profile. Values are UTF-8 because keyring's UTF-16 halved the characters an entry can hold.
 
 **Long values are refused, not split.** Splitting across credentials works only if the write is all-or-nothing, and Claude Code's own split store loses the login when one piece fails to write ([anthropics/claude-code#103633](https://github.com/anthropics/claude-code/issues/103633)). `BACKLOG.md` holds the item with its trigger.
 
