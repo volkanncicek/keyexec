@@ -18,6 +18,12 @@ class Scope(StrEnum):
     LOCAL = "local"
 
 
+class Transport(StrEnum):
+    STDIO = "stdio"
+    HTTP = "http"
+    SSE = "sse"
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ServerRef:
     scope: Scope
@@ -70,6 +76,12 @@ def is_keyexec(command: object) -> bool:
         return False
     path = PureWindowsPath(command)
     return path.stem.lower() == "keyexec" and path.suffix.lower() in {"", ".exe", ".cmd", ".bat"}
+
+
+def transport_of(server: JSONObject) -> Transport:
+    if not is_http(server):
+        return Transport.STDIO
+    return Transport.SSE if server.get("type") == "sse" else Transport.HTTP
 
 
 def is_http(server: JSONObject) -> bool:

@@ -1,18 +1,12 @@
 import shlex
 from dataclasses import asdict, dataclass
-from enum import StrEnum
 from itertools import pairwise
 from pathlib import Path
 
 from keyexec import migrate, store
-from keyexec.config import JSONObject, Scope, is_keyexec, iter_servers, read_config
+from keyexec.config import JSONObject, Scope, Transport, is_keyexec, iter_servers, read_config, transport_of
 from keyexec.errors import ConfigError, UsageError
 from keyexec.inject import parse_env_mapping, parse_header_spec, template_entries
-
-
-class Injection(StrEnum):
-    RUN = "run"
-    HEADERS = "headers"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -26,7 +20,7 @@ class ServerCheck:
     scope: Scope
     project: str | None
     server: str
-    kind: Injection
+    transport: Transport
     entries: tuple[EntryCheck, ...]
 
 
@@ -52,7 +46,7 @@ class Report:
     @property
     def warnings(self) -> list[str]:
         found = [f"server {p.server!r} still holds {p.key!r} in plaintext; run `keyexec migrate`" for p in self.plaintext]
-        return found + [f"{backup} still holds plaintext tokens; delete it once Claude Code works with the migrated config" for backup in self.backups]
+        return found + [migrate.backup_warning(backup) for backup in self.backups]
 
     def to_dict(self) -> JSONObject:
         return {"ok": not self.missing, **asdict(self), "config": str(self.config), "missing": self.missing, "warnings": self.warnings}
@@ -87,12 +81,12 @@ def helper_entries(helper: str) -> list[str] | None:
     return [entry for spec in _values(tokens, "--header") for entry in template_entries(parse_header_spec(spec)[1])]
 
 
-def _keyexec_use(server: JSONObject) -> tuple[Injection, list[str]] | None:
+def _keyexec_use(server: JSONObject) -> tuple[Transport, list[str]] | None:
     args, helper = server.get("args"), server.get("headersHelper")
     if is_keyexec(server.get("command")) and isinstance(args, list):
-        return Injection.RUN, run_entries(args)
+        return Transport.STDIO, run_entries(args)
     if isinstance(helper, str) and (entries := helper_entries(helper)) is not None:
-        return Injection.HEADERS, entries
+        return transport_of(server), entries
     return None
 
 
@@ -108,13 +102,13 @@ def diagnose(path: Path) -> Report:
             raise ConfigError(f"server {ref.name!r} has a malformed keyexec invocation: {exc.message}") from exc
         if use is None:
             continue
-        kind, entries = use
+        transport, entries = use
         checks.append(
             ServerCheck(
                 scope=ref.scope,
                 project=ref.project,
                 server=ref.name,
-                kind=kind,
+                transport=transport,
                 entries=tuple(EntryCheck(name=e, resolves=e in stored) for e in entries),
             )
         )

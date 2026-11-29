@@ -1,4 +1,4 @@
-"""Windows Credential Manager, one generic credential per entry under the target `keyexec:<name>`.
+"""Windows Credential Manager, one generic credential per entry under the target `keyexec:<entry>`.
 
 Written against the Win32 API rather than through keyring, whose Windows backend keeps one credential per service and renames the previous one on every write, leaving stale copies behind (jaraco/keyring#545) and offering no way to list entries (jaraco/keyring#759).
 """

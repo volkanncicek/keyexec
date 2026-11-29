@@ -13,7 +13,7 @@ from keyexec.store import backend as platform_backend
 @pytest.mark.usefixtures("no_tty")
 def test_set_refuses_non_tty(capsys, monkeypatch):
     monkeypatch.setattr("getpass.getpass", lambda prompt="": pytest.fail("must not prompt"))
-    assert cli.main(["set", "ox"]) == 2
+    assert cli.main(["set", "acme"]) == 2
     out, err = capsys.readouterr()
     assert out == ""
     assert json.loads(err)["error"]["code"] == "not_a_tty"
@@ -22,8 +22,8 @@ def test_set_refuses_non_tty(capsys, monkeypatch):
 @pytest.mark.usefixtures("tty")
 def test_set_stores_value(capsys, monkeypatch, memory_store):
     monkeypatch.setattr("getpass.getpass", lambda prompt="": "s3cr3t-value")
-    assert cli.main(["set", "ox"]) == 0
-    assert memory_store.data == {"ox": "s3cr3t-value"}
+    assert cli.main(["set", "acme"]) == 0
+    assert memory_store.data == {"acme": "s3cr3t-value"}
     out, err = capsys.readouterr()
     assert "s3cr3t-value" not in out + err
 
@@ -31,28 +31,28 @@ def test_set_stores_value(capsys, monkeypatch, memory_store):
 @pytest.mark.usefixtures("tty")
 def test_set_rejects_empty(monkeypatch):
     monkeypatch.setattr("getpass.getpass", lambda prompt="": "")
-    assert cli.main(["set", "ox"]) == 2
+    assert cli.main(["set", "acme"]) == 2
 
 
 @pytest.mark.usefixtures("tty")
 def test_set_rejects_mismatched_confirmation(monkeypatch):
     answers = iter(["one", "two"])
     monkeypatch.setattr("getpass.getpass", lambda prompt="": next(answers))
-    assert cli.main(["set", "ox"]) == 2
-    assert store.get_secret("ox") is None
+    assert cli.main(["set", "acme"]) == 2
+    assert store.get_secret("acme") is None
 
 
 @pytest.mark.usefixtures("tty")
 def test_set_overwrite_needs_force(monkeypatch):
-    store.set_secret("ox", "old")
+    store.set_secret("acme", "old")
     monkeypatch.setattr("getpass.getpass", lambda prompt="": "new")
-    assert cli.main(["set", "ox"]) == 2
-    assert store.get_secret("ox") == "old"
-    assert cli.main(["set", "ox", "--force"]) == 0
-    assert store.get_secret("ox") == "new"
+    assert cli.main(["set", "acme"]) == 2
+    assert store.get_secret("acme") == "old"
+    assert cli.main(["set", "acme", "--force"]) == 0
+    assert store.get_secret("acme") == "new"
 
 
-@pytest.mark.parametrize("name", ["Ox", "-ox", "_x", "a" * 65, "a b", ""])
+@pytest.mark.parametrize("name", ["Acme", "-acme", "_x", "a" * 65, "a b", ""])
 @pytest.mark.usefixtures("tty")
 def test_set_rejects_invalid_name(monkeypatch, name):
     monkeypatch.setattr("getpass.getpass", lambda prompt="": "v")
@@ -116,10 +116,10 @@ def test_store_error_maps_to_exit_4(monkeypatch, capsys, memory_store):
 def test_value_past_the_store_limit_is_refused_before_writing(monkeypatch, memory_store):
     monkeypatch.setattr(memory_store, "MAX_VALUE_BYTES", 2560)
     with pytest.raises(UsageError) as caught:
-        store.set_secret("ox", "x" * 2561)
+        store.set_secret("acme", "x" * 2561)
     assert caught.value.code == "value_too_long"
     assert memory_store.data == {}
-    store.set_secret("ox", "x" * 2560)
+    store.set_secret("acme", "x" * 2560)
 
 
 @pytest.mark.usefixtures("tty")
@@ -129,7 +129,7 @@ def test_interrupted_prompt_aborts_cleanly_and_stores_nothing(monkeypatch, capsy
         raise interruption
 
     monkeypatch.setattr("getpass.getpass", interrupt)
-    assert cli.main(["set", "ox"]) == 2
+    assert cli.main(["set", "acme"]) == 2
     assert memory_store.data == {}
     assert "aborted" in capsys.readouterr().err
 
@@ -142,7 +142,7 @@ def test_version(capsys):
 
 
 @pytest.mark.usefixtures("no_tty")
-@pytest.mark.parametrize("argv", [["list", "--js"], ["run", "--en", "X=ox", "--", "x"]])
+@pytest.mark.parametrize("argv", [["list", "--js"], ["run", "--en", "X=acme", "--", "x"]])
 def test_abbreviated_flags_are_refused(argv):
     assert cli.main(argv) == 2
 

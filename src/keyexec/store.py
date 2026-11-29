@@ -80,3 +80,7 @@ def resolve(names: list[str]) -> tuple[dict[str, str], list[str]]:
         else:
             missing.append(name)
     return found, missing
+
+
+def missing_hint(names: list[str]) -> str:
+    return f"{', '.join(names)} (store them with `keyexec set <entry>`)"
