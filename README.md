@@ -9,7 +9,7 @@ Claude Code keeps the tokens of your MCP servers in plaintext in `~/.claude.json
 
 It is a launcher, not a password manager: no vault, no sync, no daemon, no runtime dependencies. It protects the file, not your account: any program running as you can still read the credential store ([Security model](#security-model)).
 
-**Status:** in daily use on Windows. On macOS the credential store and process handling pass their tests against a real Keychain, but a full Claude Code session there has not been checked yet.
+**Status:** in daily use on Windows, and checked end to end on macOS, where a Claude Code session connected one stdio and one http server through keyexec.
 
 ## How it works
 
@@ -100,8 +100,8 @@ keyexec makes no network requests and writes no log or file of its own besides t
 ## Troubleshooting
 
 - **A server does not connect after the migration.** Run `keyexec doctor`: a `MISSING` entry is one the store does not hold; store it with `keyexec set <entry>`. To see why a server will not start, run its `command` and `args` from the config in a terminal: keyexec says what is wrong before it starts anything.
-- **`keyexec` exits 4.** The credential store refused or is locked; on macOS, unlock the login Keychain. On Linux keyexec refuses to run rather than fall back to a plaintext store.
-- **macOS asks for Keychain access.** The first read from a new Python executable may prompt; "Always Allow" applies to that executable, so a `uv tool upgrade` that replaces it may ask again.
+- **`keyexec` exits 4.** The credential store refused or is locked; on macOS, unlock the login Keychain. Over SSH the login Keychain usually stays locked: `doctor` and `list`, which read no value, still work, but a server started there cannot get its token. On Linux keyexec refuses to run rather than fall back to a plaintext store.
+- **macOS asks for your password.** Entries keyexec wrote are read without a prompt, because the Keychain lets the program that created an item read it. Deleting an entry asks for your login password, and a different Python executable, for instance after a `uv tool upgrade` that replaces it, may be asked to confirm access.
 - **A value is refused as too long.** Windows Credential Manager holds at most 2560 bytes per entry.
 
 ## Undoing it

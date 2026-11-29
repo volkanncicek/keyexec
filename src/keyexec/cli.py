@@ -175,8 +175,9 @@ def _plan_text(plan: migrate.Plan) -> list[str]:
     return lines
 
 
-def _applied_text(applied: migrate.Applied) -> str:
-    lines = [*_plan_text(applied.plan), f"\nStored: {', '.join(applied.stored)}", f"Backup: {applied.backup}", "Next steps:"]
+def _applied_text(applied: migrate.Applied, plan_shown: bool) -> str:
+    lines = [] if plan_shown else [*_plan_text(applied.plan), ""]
+    lines += [f"Stored: {', '.join(applied.stored)}", f"Backup: {applied.backup}", "Next steps:"]
     lines.extend(f"  - {step}" for step in applied.next_steps)
     return "\n".join(lines)
 
@@ -192,7 +193,8 @@ def cmd_migrate(args: argparse.Namespace) -> Result:
         print("\n".join(_plan_text(plan)), file=sys.stderr)
     _confirm("Store these secrets and rewrite the config?", args.yes)
     applied = migrate.apply_plan(plan, force=args.force)
-    return applied.to_dict(), _applied_text(applied)
+    # The confirmation already showed the plan; repeat it only when --yes skipped that.
+    return applied.to_dict(), _applied_text(applied, plan_shown=not args.yes)
 
 
 COMMANDS: dict[str, Callable[[argparse.Namespace], Result]] = {

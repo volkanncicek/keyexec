@@ -197,6 +197,16 @@ def test_apply_requires_yes_without_tty(config):
     assert config.read_bytes() == before
 
 
+@pytest.mark.usefixtures("keyexec_exe", "tty")
+def test_confirmed_apply_shows_the_plan_once(config, capsys, monkeypatch):
+    monkeypatch.setattr("builtins.input", lambda prompt="": "y")
+    assert cli.main(["migrate", "--config", str(config), "--apply"]) == 0
+    out, err = capsys.readouterr()
+    assert (out + err).count("New server shape:") == 1
+    assert "Stored: " in out
+    assert_no_secrets(out + err)
+
+
 @pytest.mark.usefixtures("no_tty")
 def test_apply_aborts_without_keyexec_path(config, monkeypatch):
     monkeypatch.setattr(cli, "find_keyexec", lambda: None)
