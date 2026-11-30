@@ -5,7 +5,7 @@
 [![CI](https://github.com/volkanncicek/keyexec/actions/workflows/ci.yml/badge.svg)](https://github.com/volkanncicek/keyexec/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/volkanncicek/keyexec/blob/main/LICENSE)
 
-Claude Code keeps the tokens of your MCP servers in plaintext in `~/.claude.json`. keyexec moves them into the operating system's credential store (Windows Credential Manager or the macOS Keychain) and leaves a command in their place, so the config file no longer holds any secret and a token is handed to its server only when the server starts.
+Claude Code keeps the tokens you give an MCP server, the `env` and `headers` values of a server added with `claude mcp add`, in plaintext in `~/.claude.json`. keyexec moves them into the operating system's credential store (Windows Credential Manager or the macOS Keychain) and leaves a command in their place, so the config file no longer holds any secret and a token is handed to its server only when the server starts.
 
 It is a launcher, not a password manager: no vault, no sync, no daemon, no runtime dependencies. It protects the file, not your account: any program running as you can still read the credential store ([Security model](#security-model)).
 
