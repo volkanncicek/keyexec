@@ -9,8 +9,9 @@ import io
 import json
 import sys
 import tempfile
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 from keyexec import cli, store
 
@@ -63,14 +64,14 @@ def keyexec(home: Path, *args: str, after: str | None = None) -> None:
 
 def main() -> None:
     memory = MemoryStore()
-    store.backend = lambda: memory
-    cli.stdout_is_tty = lambda: True
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory() as tmp, ExitStack() as patches:
         home = Path(tmp)
         exe = home / ".local" / "bin" / "keyexec.exe"
         exe.parent.mkdir(parents=True)
         exe.write_bytes(b"")
-        cli.find_keyexec = lambda: str(exe)
+        patches.enter_context(patch.object(store, "backend", lambda: memory))
+        patches.enter_context(patch.object(cli, "stdout_is_tty", lambda: True))
+        patches.enter_context(patch.object(cli, "find_keyexec", lambda: str(exe)))
         config = home / ".claude.json"
         config.write_text(json.dumps(CONFIG, indent=2), encoding="utf-8")
 
