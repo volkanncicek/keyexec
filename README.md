@@ -1,7 +1,7 @@
 # keyexec
 
 [![PyPI](https://img.shields.io/pypi/v/keyexec)](https://pypi.org/project/keyexec/)
-[![Python](https://img.shields.io/pypi/pyversions/keyexec)](https://pypi.org/project/keyexec/)
+[![Python](https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2Fvolkanncicek%2Fkeyexec%2Fmain%2Fpyproject.toml)](https://pypi.org/project/keyexec/)
 [![CI](https://github.com/volkanncicek/keyexec/actions/workflows/ci.yml/badge.svg)](https://github.com/volkanncicek/keyexec/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/volkanncicek/keyexec/blob/main/LICENSE)
 
