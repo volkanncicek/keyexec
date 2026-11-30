@@ -3,11 +3,13 @@
 [![PyPI](https://img.shields.io/pypi/v/keyexec)](https://pypi.org/project/keyexec/)
 [![Python](https://img.shields.io/pypi/pyversions/keyexec)](https://pypi.org/project/keyexec/)
 [![CI](https://github.com/volkanncicek/keyexec/actions/workflows/ci.yml/badge.svg)](https://github.com/volkanncicek/keyexec/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/volkanncicek/keyexec/blob/main/LICENSE)
 
 Claude Code keeps the tokens of your MCP servers in plaintext in `~/.claude.json`. keyexec moves them into the operating system's credential store (Windows Credential Manager or the macOS Keychain) and leaves a command in their place, so the config file no longer holds any secret and a token is handed to its server only when the server starts.
 
 It is a launcher, not a password manager: no vault, no sync, no daemon, no runtime dependencies. It protects the file, not your account: any program running as you can still read the credential store ([Security model](#security-model)).
+
+![keyexec in Windows Terminal: the migrate plan for three servers lists each token by name and length only, the apply stores them and names the backup, and doctor finds every entry the rewritten config refers to](https://raw.githubusercontent.com/volkanncicek/keyexec/main/docs/screenshot.png)
 
 **Status:** in daily use on Windows, and checked end to end on macOS, where a Claude Code session connected one stdio and one http server through keyexec.
 
@@ -72,7 +74,7 @@ Releases are built by GitHub Actions and published to PyPI through trusted publi
 
 ## Commands
 
-Besides `migrate` and `doctor`, `set`, `list` and `delete` manage entries by hand, and `run` and `headers` are what a rewritten config calls. The commands that report something print JSON when their output is piped. [docs/cli.md](docs/cli.md) lists every command with its flags, and has the JSON formats, the exit codes, and exactly what `migrate` treats as a secret, how it names entries and what it skips.
+Besides `migrate` and `doctor`, `set`, `list` and `delete` manage entries by hand, and `run` and `headers` are what a rewritten config calls. The commands that report something print JSON when their output is piped. [docs/cli.md](https://github.com/volkanncicek/keyexec/blob/main/docs/cli.md) lists every command with its flags, and has the JSON formats, the exit codes, and exactly what `migrate` treats as a secret, how it names entries and what it skips.
 
 ## Security model
 
@@ -85,7 +87,7 @@ What it does **not** protect against:
 - The migrate backup holds the plaintext tokens until you delete it.
 - A secret passed in a server's command-line arguments rather than `env` or `headers` is not moved; `migrate` warns when it sees one.
 
-keyexec makes no network requests and writes no log or file of its own besides the migrate backup. Report a vulnerability privately as described in [SECURITY.md](SECURITY.md).
+keyexec makes no network requests and writes no log or file of its own besides the migrate backup. Report a vulnerability privately as described in [SECURITY.md](https://github.com/volkanncicek/keyexec/blob/main/SECURITY.md).
 
 ## Troubleshooting
 
@@ -110,7 +112,7 @@ For everything: undo each server, delete each entry `keyexec list` shows, then `
 
 ## Development
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and the checks CI runs, and [docs/design.md](docs/design.md) for why the code is shaped the way it is.
+See [CONTRIBUTING.md](https://github.com/volkanncicek/keyexec/blob/main/CONTRIBUTING.md) for setup and the checks CI runs, and [docs/design.md](https://github.com/volkanncicek/keyexec/blob/main/docs/design.md) for why the code is shaped the way it is.
 
 ## Not affiliated with Anthropic
 
@@ -118,4 +120,4 @@ keyexec is an independent tool for Claude Code users. It is not made, endorsed o
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/volkanncicek/keyexec/blob/main/LICENSE)
