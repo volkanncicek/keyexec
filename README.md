@@ -68,7 +68,7 @@ A rotated token is replaced with `keyexec set <entry> --force`; the config does 
 
 Install it as a tool rather than running it through `uvx`: `migrate --apply` writes the absolute path of the installed `keyexec` into the config, and a `uvx` cache path can disappear.
 
-Upgrade with `uv tool upgrade keyexec`. It updates the tool in place and works while Claude Code runs. On Windows, never `uv tool install --force keyexec` while it runs: that deletes and recreates the tool environment, whose `python.exe` every running server holds open, and leaves the tool without its packages.
+Upgrade with `uv tool upgrade keyexec`. It updates the tool in place and works while Claude Code runs. On Windows, `uv tool upgrade` is the only change to make while it runs: `uv tool install --force`, `--reinstall`, and a `uv tool install` that changes where keyexec comes from (a checkout to PyPI, say) can each delete and recreate the tool environment, whose `python.exe` every running server holds open, and leave the tool without its packages. Make those with Claude Code closed.
 
 Releases are built by GitHub Actions and published to PyPI through trusted publishing, with attestations, so no long-lived upload token exists.
 
