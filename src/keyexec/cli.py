@@ -12,16 +12,18 @@ from keyexec import doctor, inject, migrate, store
 from keyexec.config import JSONObject, Scope, default_config_path
 from keyexec.errors import ErrorCode, KeyexecError, MissingSecretError, UsageError
 
-EPILOG = """exit codes:
-  0    success
-  1    run: the child could not be bound to keyexec's lifetime (Windows)
-  2    usage error, or a confirmation/--force/--yes was needed
-  3    a referenced entry is missing from the credential store
-  4    the credential store failed
-  5    the Claude Code config could not be read, parsed or safely written
-  127  run: the command was not found
-  130  run: interrupted
-  run otherwise returns the child's own exit code (128+N when signal N ended it)."""
+EXIT_CODES = [
+    (0, "success"),
+    *sorted((error.exit_code, error.meaning) for error in KeyexecError.__subclasses__()),
+    (inject.INTERRUPTED, "run: interrupted"),
+]
+EPILOG = "\n".join(
+    [
+        "exit codes:",
+        *(f"  {code:<4} {meaning}" for code, meaning in EXIT_CODES),
+        "  run otherwise returns the child's own exit code (128+N when signal N ended it).",
+    ]
+)
 
 Result = tuple[JSONObject, str]
 
@@ -67,13 +69,13 @@ def build_parser() -> Parser:
     sub = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
     p = sub.add_parser("set", parents=[common], help="store a secret, typed at a TTY prompt")
-    p.add_argument("name")
+    p.add_argument("name", metavar="entry")
     p.add_argument("--force", action="store_true", help="overwrite an existing entry")
 
     sub.add_parser("list", parents=[common], help="list entry names; never values")
 
     p = sub.add_parser("delete", parents=[common], help="delete an entry")
-    p.add_argument("name")
+    p.add_argument("name", metavar="entry")
     p.add_argument("--yes", action="store_true", help="skip the confirmation (required when stdin is not a TTY)")
 
     p = sub.add_parser(
@@ -84,7 +86,7 @@ def build_parser() -> Parser:
     p.add_argument("--env", action="append", default=[], metavar="VAR=entry", help="inject entry as VAR; repeatable")
 
     p = sub.add_parser("headers", help="print HTTP headers as JSON for Claude Code's headersHelper")
-    p.add_argument("--header", action="append", required=True, metavar="Name=template", help="{entry} is replaced; {{ and }} are literal braces")
+    p.add_argument("--header", action="append", required=True, metavar="Name=template", help="{entry} is replaced; {{ and }} are literal braces; repeatable")
 
     sub.add_parser("doctor", parents=[common, config], help="check every keyexec reference in the Claude Code config")
 
@@ -146,12 +148,12 @@ def cmd_delete(args: argparse.Namespace) -> Result:
 def _doctor_text(report: doctor.Report) -> str:
     lines = [f"Config: {report.config}"]
     for s in report.servers:
-        lines.append(f"{_where(s.server, s.scope, s.project)}  [{s.kind}]")
+        lines.append(f"{_where(s.server, s.scope, s.project)}  [{s.transport}]")
         lines.extend(f"  {'ok     ' if e.resolves else 'MISSING'}  {e.name}" for e in s.entries)
     if not report.servers:
         lines.append("No server uses keyexec.")
     if report.missing:
-        lines.append(f"Missing entries: {', '.join(report.missing)} (store them with `keyexec set <name>`)")
+        lines.append(f"Missing entries: {store.missing_hint(report.missing)}")
     return "\n".join(lines)
 
 
@@ -217,9 +219,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         args = build_parser().parse_args(head)
         if args.command == "run":
-            if not tail:
-                raise UsageError("run needs `-- COMMAND [ARGS...]` after the --env mappings")
-            return inject.run(args.env, tail)
+            return inject.run(args.env, tail or [])
         if tail is not None:
             raise UsageError("`--` is only meaningful for run")
         if args.command == "headers":

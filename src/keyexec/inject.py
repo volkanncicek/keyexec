@@ -52,7 +52,7 @@ def render_template(template: str, values: dict[str, str]) -> str:
 def _resolve_or_fail(names: list[str]) -> dict[str, str]:
     found, missing = store.resolve(names)
     if missing:
-        raise MissingSecretError(f"missing entries: {', '.join(missing)} (store them with `keyexec set <name>`)")
+        raise MissingSecretError(f"missing entries: {store.missing_hint(missing)}")
     return found
 
 
@@ -68,9 +68,13 @@ def build_env(mappings: list[str]) -> dict[str, str]:
     return {**os.environ, **{var: values[name] for var, name in parsed}}
 
 
+# 128 + SIGINT, what a POSIX shell reports for Ctrl+C, so both platforms return the same code.
+INTERRUPTED = 130
+
+
 def run(mappings: list[str], command: list[str]) -> int:
     if not command:
-        raise UsageError("run needs a command after --")
+        raise UsageError("run needs `-- COMMAND [ARGS...]` after the --env mappings")
     env = build_env(mappings)
     # A bare name like `npx` is a .cmd shim on Windows, which CreateProcess will not find without the extension.
     executable = shutil.which(command[0], path=env.get("PATH"))
@@ -85,7 +89,7 @@ def run(mappings: list[str], command: list[str]) -> int:
         except KeyboardInterrupt:
             child.terminate()
             child.wait()
-            return 130
+            return INTERRUPTED
     return _run_forwarding_signals(argv, env)
 
 

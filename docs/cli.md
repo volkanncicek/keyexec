@@ -6,9 +6,9 @@ The machine contract behind the commands in the README: output formats, exit cod
 
 | Command | What it does |
 | --- | --- |
-| `keyexec set <name> [--force]` | Prompt for a value on the TTY and store it. Refuses when stdin is not a TTY: a secret is never read from argv or a pipe. |
+| `keyexec set <entry> [--force]` | Prompt for a value on the TTY and store it. Refuses when stdin is not a TTY: a secret is never read from argv or a pipe. |
 | `keyexec list` | Entry names, read from the OS store without reading any value. |
-| `keyexec delete <name> [--yes]` | Remove an entry. `--yes` is required when stdin is not a TTY. |
+| `keyexec delete <entry> [--yes]` | Remove an entry. `--yes` is required when stdin is not a TTY. |
 | `keyexec run --env VAR=entry [...] -- CMD [ARGS...]` | Resolve every mapping (any missing: exit 3, nothing launched), then run `CMD` with the parent environment plus the injected variables, stdio inherited. Writes nothing to stdout itself and returns the child's exit code. |
 | `keyexec headers --header 'Name=template' [...]` | For `headersHelper`: prints one JSON object of headers. `{entry}` is replaced by the entry's value; `{{` and `}}` are literal braces. Always JSON. |
 | `keyexec doctor [--config PATH]` | Check that every entry a keyexec server refers to exists, without reading any value; warn about tokens still in plaintext and about migrate backups not yet deleted. |
@@ -31,7 +31,33 @@ Output is JSON when stdout is not a TTY or `--json` is given, human text otherwi
 | 5 | the Claude Code config could not be read, parsed or safely written, or changed during `migrate` |
 | 127 | `run`: command not found |
 | 130 | `run`: interrupted |
-| other | `run`: the child's own exit code (128 + N when signal N ended it) |
+| other | `run`: the child's own exit code (128+N when signal N ended it) |
+
+`keyexec --help` prints the same table; `tests/test_exit_codes.py` fails when the two differ.
+
+## doctor
+
+### JSON report
+
+```text
+{
+  "ok": true | false,
+  "config": "<path>",
+  "servers": [{
+    "scope": "user" | "local",
+    "project": "<path>" | null,
+    "server": "<name>",
+    "transport": "stdio" | "http" | "sse",
+    "entries": [{"name": "<entry>", "resolves": true | false}]
+  }],
+  "plaintext": [{"scope": "...", "project": ..., "server": "<name>", "key": "<env var or header name>"}],
+  "backups": ["<path>"],
+  "missing": ["<entry>"],
+  "warnings": ["<text>"]
+}
+```
+
+`ok` is `false` exactly when `missing` is not empty, and the exit code is then 3. `servers` lists only servers that start through keyexec.
 
 ## migrate
 
@@ -41,7 +67,7 @@ Output is JSON when stdout is not a TTY or `--json` is given, human text otherwi
 
 **Entry names.** `<server>-<key>`, lowercased, other characters replaced with `-`, at most 64 characters, cutting the server part rather than the key. Leading words of the key that the server name already has are dropped (`github` with `GITHUB_TOKEN` gives `github-token`), unless two keys of one server would then share a name (`jira-confluence` keeps `jira_personal_token` and `confluence_personal_token`). The same token under the same server name in several scopes shares one entry; the same name with different values is refused. A header of the form `Bearer|Basic|Token <value>` keeps its scheme in the template and stores only the value.
 
-**Skipped, with the reason in the plan:** a header on a server that already has a `headersHelper`; an env value on a server already wrapped by keyexec; a stdio server with no `command`; a header name that would need shell quoting or is not a valid HTTP header name; a value longer than the store holds (2560 bytes on Windows).
+**Skipped, with the reason in the plan:** a header on a server that already has a `headersHelper`; an env value on a server already wrapped by keyexec; a stdio server with no `command`; a header name that would need shell quoting or is not a valid HTTP header name; a value longer than the store holds (the README's Platform notes give the limit).
 
 **`--apply`** asks for confirmation on a TTY and needs `--yes` otherwise. It aborts before any write if the installed `keyexec` cannot be found, if an entry already holds a different value (unless `--force`), or if the config changed since the plan was made. It then stores the values, writes a backup `<config>.keyexec-backup-<timestamp>` (mode 0600 on macOS; on Windows it takes the profile folder's ACL, which keeps out other ordinary users but not administrators or SYSTEM), writes the new config to a temp file, checks the config's hash again and replaces it atomically. A write by Claude Code in the instant between that last check and the replace would be lost; anything earlier aborts the run. If the replace fails, the config is untouched and the backup is removed.
 
@@ -67,7 +93,7 @@ Output is JSON when stdout is not a TTY or `--json` is given, human text otherwi
   }],
   "servers": [
     {"scope": "...", "project": ..., "server": "<name>", "transport": "stdio", "launch": "<keyexec> run --env VAR=entry -- <original command and args>", "env_keys": ["<kept key>"]},
-    {"scope": "...", "project": ..., "server": "<name>", "transport": "http", "headersHelper": "<command string>", "header_keys": ["<kept header>"]}
+    {"scope": "...", "project": ..., "server": "<name>", "transport": "http" | "sse", "headersHelper": "<command string>", "header_keys": ["<kept header>"]}
   ],
   "warnings": ["<text>"]
 }

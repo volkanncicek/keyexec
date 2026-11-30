@@ -11,7 +11,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from keyexec import store
-from keyexec.config import JSONObject, Scope, ServerRef, digest, is_http, is_keyexec, iter_servers, read_config
+from keyexec.config import JSONObject, Scope, ServerRef, Transport, digest, is_http, is_keyexec, iter_servers, read_config, transport_of
 from keyexec.errors import ConfigError, ErrorCode, UsageError
 from keyexec.inject import HEADER_NAME_RE
 
@@ -75,30 +75,31 @@ class Item:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Rewrite:
+class Preview:
     """A migrated server's new shape, holding no value and not the original args, which can carry secrets of their own."""
 
     scope: Scope
     project: str | None
     server: str
     kind: Kind
+    transport: Transport
     launch: str
     kept_keys: tuple[str, ...]
 
     def to_dict(self) -> JSONObject:
         where = {"scope": self.scope, "project": self.project, "server": self.server}
         if self.kind is Kind.ENV:
-            return {**where, "transport": "stdio", "launch": f"{self.launch} {ORIGINAL_ARGS}", "env_keys": list(self.kept_keys)}
-        return {**where, "transport": "http", "headersHelper": self.launch, "header_keys": list(self.kept_keys)}
+            return {**where, "transport": self.transport, "launch": f"{self.launch} {ORIGINAL_ARGS}", "env_keys": list(self.kept_keys)}
+        return {**where, "transport": self.transport, "headersHelper": self.launch, "header_keys": list(self.kept_keys)}
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Plan:
     config: Path
-    digest: str
+    config_digest: str
     keyexec: str | None
     items: tuple[Item, ...]
-    servers: tuple[Rewrite, ...]
+    servers: tuple[Preview, ...]
     warnings: tuple[str, ...]
 
     def migrating(self) -> list[Item]:
@@ -127,7 +128,7 @@ class Applied:
 
     @property
     def warnings(self) -> list[str]:
-        return [*self.plan.warnings, f"the backup {self.backup} still holds the plaintext tokens; delete it once Claude Code works with the new config"]
+        return [*self.plan.warnings, backup_warning(self.backup)]
 
     @property
     def next_steps(self) -> list[str]:
@@ -142,6 +143,10 @@ class Applied:
             "warnings": self.warnings,
             "next_steps": self.next_steps,
         }
+
+
+def backup_warning(backup: Path | str) -> str:
+    return f"{backup} still holds plaintext tokens; delete it once Claude Code works with the migrated config"
 
 
 def entry_names(server: str, keys: list[str]) -> dict[str, str]:
@@ -220,7 +225,7 @@ def _item(ref: ServerRef, kind: Kind, key: str, value: str, entry: str) -> Item:
         kind=kind,
         key=key,
         entry=entry,
-        value_length=len(value),
+        value_length=len(secret),
         reason=_skip_reason(ref.server, kind, key, secret),
         template=template,
         value=secret,
@@ -246,7 +251,7 @@ def _rewrite(server: JSONObject, items: list[Item], keyexec: str) -> JSONObject:
     return new
 
 
-def _preview(ref: ServerRef, items: list[Item], keyexec: str) -> Rewrite:
+def _preview(ref: ServerRef, items: list[Item], keyexec: str) -> Preview:
     new = _rewrite(ref.server, items, keyexec)
     kind = items[0].kind
     if kind is Kind.ENV:
@@ -255,7 +260,9 @@ def _preview(ref: ServerRef, items: list[Item], keyexec: str) -> Rewrite:
     else:
         launch = new["headersHelper"]
     kept = new.get("env" if kind is Kind.ENV else "headers", {})
-    return Rewrite(scope=ref.scope, project=ref.project, server=ref.name, kind=kind, launch=launch, kept_keys=tuple(sorted(kept)))
+    return Preview(
+        scope=ref.scope, project=ref.project, server=ref.name, kind=kind, transport=transport_of(ref.server), launch=launch, kept_keys=tuple(sorted(kept))
+    )
 
 
 def _clashes(items: list[Item]) -> list[str]:
@@ -269,7 +276,7 @@ def _clashes(items: list[Item]) -> list[str]:
 def build_plan(path: Path, keyexec: str | None) -> Plan:
     raw, data = read_config(path)
     items: list[Item] = []
-    servers: list[Rewrite] = []
+    servers: list[Preview] = []
     warnings: list[str] = []
     if keyexec is None:
         warnings.append("keyexec executable not found on PATH; --apply will refuse until it is installed")
@@ -287,12 +294,12 @@ def build_plan(path: Path, keyexec: str | None) -> Plan:
             servers.append(_preview(ref, migrating, keyexec or PLACEHOLDER))
     if clashes := _clashes([i for i in items if i.status is Status.MIGRATE]):
         raise ConfigError(f"different secrets map to the same entry name: {', '.join(clashes)}")
-    return Plan(config=path, digest=digest(raw), keyexec=keyexec, items=tuple(items), servers=tuple(servers), warnings=tuple(warnings))
+    return Plan(config=path, config_digest=digest(raw), keyexec=keyexec, items=tuple(items), servers=tuple(servers), warnings=tuple(warnings))
 
 
 def _unchanged(plan: Plan) -> bytes:
     raw, _ = read_config(plan.config)
-    if digest(raw) != plan.digest:
+    if digest(raw) != plan.config_digest:
         raise ConfigError(f"{plan.config} changed since the plan was made (Claude Code may have written it); run migrate again", ErrorCode.CONFIG_CHANGED)
     return raw
 

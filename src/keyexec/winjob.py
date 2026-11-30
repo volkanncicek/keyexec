@@ -2,7 +2,7 @@ import ctypes
 import sys
 from ctypes import wintypes
 
-from keyexec.errors import ErrorCode, KeyexecError
+from keyexec.errors import JobObjectError
 
 JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
 JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000
@@ -66,6 +66,6 @@ def bind_descendants_to_this_process() -> None:
         raise _failure("AssignProcessToJobObject")
 
 
-def _failure(call: str) -> KeyexecError:
+def _failure(call: str) -> JobObjectError:
     assert sys.platform == "win32"
-    return KeyexecError(f"could not tie the child's lifetime to keyexec ({call}): {ctypes.WinError(ctypes.get_last_error())}", ErrorCode.JOB_OBJECT)
+    return JobObjectError(f"could not tie the child's lifetime to keyexec ({call}): {ctypes.WinError(ctypes.get_last_error())}")

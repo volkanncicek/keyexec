@@ -1,8 +1,8 @@
 from enum import StrEnum
+from typing import ClassVar
 
 
 class ErrorCode(StrEnum):
-    ERROR = "error"
     USAGE = "usage"
     INVALID_NAME = "invalid_name"
     EMPTY_VALUE = "empty_value"
@@ -23,8 +23,10 @@ class ErrorCode(StrEnum):
 
 
 class KeyexecError(Exception):
-    exit_code = 1
-    code = ErrorCode.ERROR
+    # Raised only through a direct subclass, which sets all three: `--help` lists the direct subclasses, and `meaning` is the line it prints for `exit_code`, which docs/cli.md repeats and a test keeps equal.
+    exit_code: ClassVar[int]
+    code: ErrorCode
+    meaning: ClassVar[str]
 
     def __init__(self, message: str, code: ErrorCode | None = None) -> None:
         super().__init__(message)
@@ -33,26 +35,37 @@ class KeyexecError(Exception):
             self.code = code
 
 
+class JobObjectError(KeyexecError):
+    exit_code = 1
+    code = ErrorCode.JOB_OBJECT
+    meaning = "run on Windows: the child could not be bound to keyexec's lifetime (job object), so nothing was launched"
+
+
 class UsageError(KeyexecError):
     exit_code = 2
     code = ErrorCode.USAGE
+    meaning = "usage error, or a needed confirmation, --yes or --force was missing"
 
 
 class MissingSecretError(KeyexecError):
     exit_code = 3
     code = ErrorCode.MISSING_SECRET
+    meaning = "a referenced entry is missing from the credential store (doctor still prints its report)"
 
 
 class StoreError(KeyexecError):
     exit_code = 4
     code = ErrorCode.STORE_ERROR
+    meaning = "the credential store failed (locked, unavailable, or not Windows or macOS)"
 
 
 class ConfigError(KeyexecError):
     exit_code = 5
     code = ErrorCode.CONFIG_ERROR
+    meaning = "the Claude Code config could not be read, parsed or safely written, or changed during migrate"
 
 
 class CommandNotFoundError(KeyexecError):
     exit_code = 127
     code = ErrorCode.COMMAND_NOT_FOUND
+    meaning = "run: command not found"

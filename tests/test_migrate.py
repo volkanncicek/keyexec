@@ -23,7 +23,7 @@ def fixture_data():
         "mcpServers": {
             "github": {"type": "stdio", "command": "npx", "args": ["-y", "gh-mcp"], "env": {"GITHUB_TOKEN": GH_TOKEN, "GITHUB_HOST": "github.com"}},
             "db": {"command": "db-mcp", "env": {"DB_PASSWORD": DB_PASSWORD, "DB_URL_REF": "${DB_URL}", "API_TOKEN": "${API_TOKEN}", "EMPTY_SECRET": ""}},
-            "ox": {"type": "http", "url": "https://ox.test/mcp", "headers": {"Authorization": f"Bearer {BEARER}", "X-API-Key": API_KEY, "Accept": "json"}},
+            "acme": {"type": "http", "url": "https://acme.test/mcp", "headers": {"Authorization": f"Bearer {BEARER}", "X-API-Key": API_KEY, "Accept": "json"}},
             "clean": {"command": "uvx", "args": ["clean-mcp"]},
         },
         "projects": {"C:/work/repo": {"mcpServers": {"proj": {"command": "node", "env": {"SERVICE_TOKEN": PROJECT_TOKEN}}}, "allowedTools": []}},
@@ -55,8 +55,9 @@ def test_plan_detects_candidates(config, keyexec_exe):
     assert rows["github", "GITHUB_TOKEN"].entry == "github-token"
     assert rows["github", "GITHUB_TOKEN"].kind == "env"
     assert rows["db", "DB_PASSWORD"].status == "migrate"
-    assert rows["ox", "Authorization"].kind == "header"
-    assert rows["ox", "X-API-Key"].entry == "ox-x-api-key"
+    assert rows["acme", "Authorization"].kind == "header"
+    assert rows["acme", "Authorization"].value_length == len(BEARER)
+    assert rows["acme", "X-API-Key"].entry == "acme-x-api-key"
     assert rows["proj", "SERVICE_TOKEN"].status == "migrate"
     assert rows["proj", "SERVICE_TOKEN"].scope == "local"
     assert rows["proj", "SERVICE_TOKEN"].project == "C:/work/repo"
@@ -64,7 +65,7 @@ def test_plan_detects_candidates(config, keyexec_exe):
     assert ("db", "API_TOKEN") not in rows
     assert ("db", "EMPTY_SECRET") not in rows
     assert ("github", "GITHUB_HOST") not in rows
-    assert ("ox", "Accept") not in rows
+    assert ("acme", "Accept") not in rows
     assert_no_secrets(json.dumps(plan.to_dict()))
 
 
@@ -138,10 +139,10 @@ def test_apply_rewrites_config(config, keyexec_exe, capsys):
 
     assert store.get_secret("github-token") == GH_TOKEN
     assert store.get_secret("db-password") == DB_PASSWORD
-    assert store.get_secret("ox-authorization") == BEARER
-    assert store.get_secret("ox-x-api-key") == API_KEY
+    assert store.get_secret("acme-authorization") == BEARER
+    assert store.get_secret("acme-x-api-key") == API_KEY
     assert store.get_secret("proj-service_token") == PROJECT_TOKEN
-    assert set(store.list_names()) == {"github-token", "db-password", "ox-authorization", "ox-x-api-key", "proj-service_token"}
+    assert set(store.list_names()) == {"github-token", "db-password", "acme-authorization", "acme-x-api-key", "proj-service_token"}
 
     data = json.loads(config.read_text(encoding="utf-8"))
     assert data["numStartups"] == 3
@@ -153,10 +154,10 @@ def test_apply_rewrites_config(config, keyexec_exe, capsys):
     db = data["mcpServers"]["db"]
     assert db["args"] == ["run", "--env", "DB_PASSWORD=db-password", "--", "db-mcp"]
     assert db["env"] == {"DB_URL_REF": "${DB_URL}", "API_TOKEN": "${API_TOKEN}", "EMPTY_SECRET": ""}
-    ox = data["mcpServers"]["ox"]
-    assert ox["headers"] == {"Accept": "json"}
-    helper = shlex.split(ox["headersHelper"])
-    assert helper == [str(keyexec_exe), "headers", "--header", "Authorization=Bearer {ox-authorization}", "--header", "X-API-Key={ox-x-api-key}"]
+    acme = data["mcpServers"]["acme"]
+    assert acme["headers"] == {"Accept": "json"}
+    helper = shlex.split(acme["headersHelper"])
+    assert helper == [str(keyexec_exe), "headers", "--header", "Authorization=Bearer {acme-authorization}", "--header", "X-API-Key={acme-x-api-key}"]
     assert data["mcpServers"]["clean"] == {"command": "uvx", "args": ["clean-mcp"]}
     project = data["projects"]["C:/work/repo"]
     assert project["allowedTools"] == []
@@ -175,8 +176,8 @@ def test_apply_then_doctor_and_headers_resolve(config, capsys):
     capsys.readouterr()
     assert cli.main(["doctor", "--config", str(config)]) == 0
     report = json.loads(capsys.readouterr().out)
-    assert {s["server"] for s in report["servers"]} == {"github", "db", "ox", "proj"}
-    helper = shlex.split(json.loads(config.read_text(encoding="utf-8"))["mcpServers"]["ox"]["headersHelper"])
+    assert {s["server"] for s in report["servers"]} == {"github", "db", "acme", "proj"}
+    helper = shlex.split(json.loads(config.read_text(encoding="utf-8"))["mcpServers"]["acme"]["headersHelper"])
     assert cli.main(helper[1:]) == 0
     assert json.loads(capsys.readouterr().out) == {"Authorization": f"Bearer {BEARER}", "X-API-Key": API_KEY}
 
@@ -240,7 +241,7 @@ def test_existing_headers_helper_is_skipped(tmp_path, keyexec_exe):
 
 
 @pytest.mark.usefixtures("keyexec_exe", "no_tty")
-def test_nothing_to_migrate(tmp_path, capsys):
+def test_apply_with_nothing_to_migrate_shows_the_plan(tmp_path, capsys):
     path = write_config(tmp_path, {"mcpServers": {"c": {"command": "x"}}})
     assert cli.main(["migrate", "--config", str(path), "--apply", "--yes"]) == 0
     assert json.loads(capsys.readouterr().out)["applied"] is False
@@ -268,7 +269,7 @@ def test_different_tokens_on_one_entry_name_refuse(tmp_path, keyexec_exe):
         migrate.build_plan(path, str(keyexec_exe))
 
 
-def test_apply_with_nothing_to_migrate_refuses(tmp_path, keyexec_exe):
+def test_apply_plan_with_nothing_to_migrate_refuses(tmp_path, keyexec_exe):
     plan = migrate.build_plan(write_config(tmp_path, {"mcpServers": {"c": {"command": "x"}}}), str(keyexec_exe))
     with pytest.raises(UsageError):
         migrate.apply_plan(plan)

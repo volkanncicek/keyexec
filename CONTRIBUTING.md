@@ -6,7 +6,7 @@ For a clear bug fix, a typo, or anything obviously self-contained, just open a p
 
 ## Getting set up
 
-The project uses [uv](https://docs.astral.sh/uv/) and needs Python 3.11 or later.
+The project uses [uv](https://docs.astral.sh/uv/) and needs the Python version that `requires-python` in `pyproject.toml` names.
 
 ```shell
 uv sync
@@ -17,7 +17,7 @@ Add dependencies with `uv add <package>` rather than editing pins by hand, so `u
 
 ## Running the checks
 
-CI runs exactly these, on Windows and macOS at the oldest and newest supported Python and on Ubuntu at every version in between:
+CI runs exactly these: the hooks once, on Ubuntu, and the type checks and tests on Ubuntu at every supported Python and on Windows and macOS at the oldest and the newest.
 
 ```shell
 uv run prek run --all-files   # ruff, secrets, workflows, markdown

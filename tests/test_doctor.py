@@ -16,7 +16,7 @@ def fixture_config(tmp_path):
         tmp_path,
         {
             "mcpServers": {
-                "ox": {"command": KEYEXEC, "args": ["run", "--env", "OX_TOKEN=ox-token", "--env", "B=other", "--", "npx", "ox-mcp"]},
+                "acme": {"command": KEYEXEC, "args": ["run", "--env", "ACME_TOKEN=acme-token", "--env", "B=other", "--", "npx", "acme-mcp"]},
                 "plain": {"command": "npx", "args": ["plain-mcp"], "env": {"FOO": "bar"}},
                 "web": {
                     "type": "http",
@@ -33,7 +33,7 @@ def fixture_config(tmp_path):
 
 def test_doctor_reports_entries(tmp_path, capsys):
     config = fixture_config(tmp_path)
-    for name in ["ox-token", "other", "web-auth", "proj-token"]:
+    for name in ["acme-token", "other", "web-auth", "proj-token"]:
         store.set_secret(name, f"value-of-{name}")
     assert cli.main(["doctor", "--config", str(config)]) == 0
     out, _ = capsys.readouterr()
@@ -41,16 +41,16 @@ def test_doctor_reports_entries(tmp_path, capsys):
     assert report["ok"] is True
     assert report["missing"] == []
     servers = {s["server"]: s for s in report["servers"]}
-    assert set(servers) == {"ox", "web", "proj"}
-    assert [e["name"] for e in servers["ox"]["entries"]] == ["ox-token", "other"]
-    assert servers["web"]["kind"] == "headers"
+    assert set(servers) == {"acme", "web", "proj"}
+    assert [e["name"] for e in servers["acme"]["entries"]] == ["acme-token", "other"]
+    assert servers["web"]["transport"] == "http"
     assert servers["proj"]["scope"] == "local"
     assert "value-of" not in out
 
 
 def test_doctor_missing_exits_3(tmp_path, capsys):
     config = fixture_config(tmp_path)
-    store.set_secret("ox-token", "v")
+    store.set_secret("acme-token", "v")
     assert cli.main(["doctor", "--config", str(config)]) == 3
     report = json.loads(capsys.readouterr().out)
     assert report["ok"] is False
@@ -66,7 +66,7 @@ def test_doctor_bad_config_exits_5(tmp_path):
 
 def test_equals_form_of_flags_is_read():
     assert doctor.run_entries(["run", "--env=GH=gh-token", "--env", "X=x-token", "--", "npx"]) == ["gh-token", "x-token"]
-    assert doctor.helper_entries('"keyexec" headers --header="Authorization=Bearer {ox}"') == ["ox"]
+    assert doctor.helper_entries('"keyexec" headers --header="Authorization=Bearer {acme}"') == ["acme"]
 
 
 def test_reports_leftover_plaintext_and_backups_without_reading_values(tmp_path, monkeypatch, memory_store):
@@ -89,3 +89,11 @@ def test_reports_leftover_plaintext_and_backups_without_reading_values(tmp_path,
 )
 def test_is_keyexec(command, expected):
     assert is_keyexec(command) is expected
+
+
+@pytest.mark.usefixtures("no_tty")
+def test_an_sse_server_is_reported_as_sse(tmp_path, capsys):
+    helper = f'"{KEYEXEC}" headers --header "Authorization=Bearer {{feed-auth}}"'
+    path = write_config(tmp_path, {"mcpServers": {"feed": {"type": "sse", "url": "https://example.test/sse", "headersHelper": helper}}})
+    cli.main(["doctor", "--config", str(path)])
+    assert json.loads(capsys.readouterr().out)["servers"][0]["transport"] == "sse"

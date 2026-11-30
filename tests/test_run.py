@@ -11,24 +11,24 @@ from keyexec import cli, inject, store
 pytestmark = pytest.mark.usefixtures("no_tty")
 
 WRITE_ENV = (
-    "import os, pathlib, sys; pathlib.Path(sys.argv[1]).write_text(os.environ.get('OX_TOKEN', '<unset>') + '|' + os.environ.get('KEEP', '')); sys.exit(7)"
+    "import os, pathlib, sys; pathlib.Path(sys.argv[1]).write_text(os.environ.get('ACME_TOKEN', '<unset>') + '|' + os.environ.get('KEEP', '')); sys.exit(7)"
 )
 
 
 def test_run_injects_env_and_returns_child_code(tmp_path, capfd, monkeypatch):
-    store.set_secret("ox", "tok-123")
+    store.set_secret("acme", "tok-123")
     monkeypatch.setenv("KEEP", "parent")
     target = tmp_path / "out.txt"
-    code = cli.main(["run", "--env", "OX_TOKEN=ox", "--", sys.executable, "-c", WRITE_ENV, str(target)])
+    code = cli.main(["run", "--env", "ACME_TOKEN=acme", "--", sys.executable, "-c", WRITE_ENV, str(target)])
     assert code == 7
     assert target.read_text() == "tok-123|parent"
     assert capfd.readouterr() == ("", "")
 
 
 def test_run_missing_entry_does_not_launch(tmp_path, capfd):
-    store.set_secret("ox", "tok")
+    store.set_secret("acme", "tok")
     target = tmp_path / "out.txt"
-    code = cli.main(["run", "--env", "OX_TOKEN=ox", "--env", "B=nope", "--env", "C=gone", "--", sys.executable, "-c", WRITE_ENV, str(target)])
+    code = cli.main(["run", "--env", "ACME_TOKEN=acme", "--env", "B=nope", "--env", "C=gone", "--", sys.executable, "-c", WRITE_ENV, str(target)])
     assert code == 3
     assert not target.exists()
     out, err = capfd.readouterr()
@@ -40,26 +40,26 @@ def test_run_missing_entry_does_not_launch(tmp_path, capfd):
 
 
 def test_run_child_stdout_passes_through(capfd):
-    store.set_secret("ox", "tok")
-    code = cli.main(["run", "--env", "X=ox", "--", sys.executable, "-c", "import sys; sys.stdout.write('hello')"])
+    store.set_secret("acme", "tok")
+    code = cli.main(["run", "--env", "X=acme", "--", sys.executable, "-c", "import sys; sys.stdout.write('hello')"])
     assert code == 0
     assert capfd.readouterr().out == "hello"
 
 
 def test_run_requires_command():
-    assert cli.main(["run", "--env", "X=ox"]) == 2
-    assert cli.main(["run", "--env", "X=ox", "--"]) == 2
+    assert cli.main(["run", "--env", "X=acme"]) == 2
+    assert cli.main(["run", "--env", "X=acme", "--"]) == 2
 
 
 def test_run_rejects_bad_mapping():
     assert cli.main(["run", "--env", "noequals", "--", sys.executable, "-c", "pass"]) == 2
-    assert cli.main(["run", "--env", "1X=ox", "--", sys.executable, "-c", "pass"]) == 2
+    assert cli.main(["run", "--env", "1X=acme", "--", sys.executable, "-c", "pass"]) == 2
     assert cli.main(["run", "--env", "X=Bad Name", "--", sys.executable, "-c", "pass"]) == 2
 
 
 def test_run_unknown_command_is_127():
-    store.set_secret("ox", "tok")
-    assert cli.main(["run", "--env", "X=ox", "--", "definitely-not-a-real-command-xyz"]) == 127
+    store.set_secret("acme", "tok")
+    assert cli.main(["run", "--env", "X=acme", "--", "definitely-not-a-real-command-xyz"]) == 127
 
 
 def test_double_dash_rejected_for_other_commands():

@@ -55,8 +55,8 @@ def labelled(pages: list[Path]) -> dict[str, dict[tuple[str, str], bool]]:
 
 
 def main() -> None:
-    pages = fetch(Path(sys.argv[1]))
-    for kind, items in labelled(pages).items():
+    fields = labelled(fetch(Path(sys.argv[1])))
+    for kind, items in fields.items():
         # Names only: the registry carries no values, so the value rules (token formats, credential URLs) cannot fire here.
         hits = {key: is_secret(key[1], "") for key in items}
         tp = sum(hits[k] and s for k, s in items.items())
@@ -65,7 +65,7 @@ def main() -> None:
         print(f"{kind}: {len(items)} fields, precision {tp / (tp + fp):.3f}, recall {tp / (tp + fn):.3f}")
         print("  missed:", Counter(k[1] for k, s in items.items() if s and not hits[k]).most_common(15))
         print("  flagged without label:", Counter(k[1] for k, s in items.items() if hits[k] and not s).most_common(15))
-    naming(labelled(pages)["env"])
+    naming(fields["env"])
 
 
 def naming(env: dict[tuple[str, str], bool]) -> None:

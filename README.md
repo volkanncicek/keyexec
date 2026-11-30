@@ -3,11 +3,13 @@
 [![PyPI](https://img.shields.io/pypi/v/keyexec)](https://pypi.org/project/keyexec/)
 [![Python](https://img.shields.io/pypi/pyversions/keyexec)](https://pypi.org/project/keyexec/)
 [![CI](https://github.com/volkanncicek/keyexec/actions/workflows/ci.yml/badge.svg)](https://github.com/volkanncicek/keyexec/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/volkanncicek/keyexec/blob/main/LICENSE)
 
 Claude Code keeps the tokens of your MCP servers in plaintext in `~/.claude.json`. keyexec moves them into the operating system's credential store (Windows Credential Manager or the macOS Keychain) and leaves a command in their place, so the config file no longer holds any secret and a token is handed to its server only when the server starts.
 
 It is a launcher, not a password manager: no vault, no sync, no daemon, no runtime dependencies. It protects the file, not your account: any program running as you can still read the credential store ([Security model](#security-model)).
+
+![keyexec in Windows Terminal: the migrate plan for three servers lists each token by name and length only, the apply stores them and names the backup, and doctor finds every entry the rewritten config refers to](https://raw.githubusercontent.com/volkanncicek/keyexec/main/docs/screenshot.png)
 
 **Status:** in daily use on Windows, and checked end to end on macOS, where a Claude Code session connected one stdio and one http server through keyexec.
 
@@ -25,7 +27,7 @@ Each token becomes an **entry**: a named item in the credential store, such as `
  }
 ```
 
-When Claude Code starts the server, `keyexec run` reads `github-token` from the store, starts `npx -y gh-mcp` with `GITHUB_TOKEN` set, and stays out of the way: it writes nothing to the server's stdio stream, ends the server when it is itself stopped, and returns the server's exit code. An http server gets a `headersHelper` instead, a command whose output Claude Code sends as request headers: `"<keyexec>" headers --header "Authorization=Bearer {ox-authorization}"`.
+When Claude Code starts the server, `keyexec run` reads `github-token` from the store, starts `npx -y gh-mcp` with `GITHUB_TOKEN` set, and stays out of the way: it writes nothing to the server's stdio stream, ends the server when it is itself stopped, and returns the server's exit code. An http server gets a `headersHelper` instead, a command whose output Claude Code sends as request headers: `"<keyexec>" headers --header "Authorization=Bearer {acme-authorization}"`.
 
 keyexec reads the user and local scopes in `~/.claude.json`. A repo's `.mcp.json` is not touched; keep its tokens out of the repo by hand.
 
@@ -33,7 +35,7 @@ keyexec reads the user and local scopes in `~/.claude.json`. A repo's `.mcp.json
 
 ## Quickstart
 
-You need [uv](https://docs.astral.sh/uv/) (it fetches a suitable Python, 3.11 or later) and Claude Code on Windows or macOS.
+You need [uv](https://docs.astral.sh/uv/) (it fetches a suitable Python) and Claude Code on Windows or macOS.
 
 ```shell
 uv tool install keyexec
@@ -45,7 +47,7 @@ Then restart your Claude Code sessions, or reconnect each server from `/mcp`, an
 
 ```text
 Config: C:\Users\me\.claude.json
-github  [run]
+github  [stdio]
   ok       github-token
 ```
 
@@ -72,17 +74,7 @@ Releases are built by GitHub Actions and published to PyPI through trusted publi
 
 ## Commands
 
-| Command | What it does |
-| --- | --- |
-| `keyexec migrate [--apply]` | Find plaintext tokens in `~/.claude.json` and move them into the store; a plan unless `--apply`. |
-| `keyexec doctor` | Check that every entry the config refers to exists; warn about leftover plaintext and backups. |
-| `keyexec set <entry> [--force]` | Store or replace a value, typed at a prompt. |
-| `keyexec list` | Entry names, never values. |
-| `keyexec delete <entry>` | Remove an entry. |
-| `keyexec run --env VAR=entry -- CMD` | Start `CMD` with the entries injected; what the rewritten config calls. |
-| `keyexec headers --header 'Name=template'` | Print headers for a `headersHelper`. |
-
-Every command prints JSON when its output is piped. [docs/cli.md](docs/cli.md) has the JSON formats, the exit codes, and exactly what `migrate` treats as a secret, how it names entries and what it skips.
+Besides `migrate` and `doctor`, `set`, `list` and `delete` manage entries by hand, and `run` and `headers` are what a rewritten config calls. The commands that report something print JSON when their output is piped. [docs/cli.md](https://github.com/volkanncicek/keyexec/blob/main/docs/cli.md) lists every command with its flags, and has the JSON formats, the exit codes, and exactly what `migrate` treats as a secret, how it names entries and what it skips.
 
 ## Security model
 
@@ -95,14 +87,14 @@ What it does **not** protect against:
 - The migrate backup holds the plaintext tokens until you delete it.
 - A secret passed in a server's command-line arguments rather than `env` or `headers` is not moved; `migrate` warns when it sees one.
 
-keyexec makes no network requests and writes no log or file of its own besides the migrate backup. Report a vulnerability privately as described in [SECURITY.md](SECURITY.md).
+keyexec makes no network requests and writes no log or file of its own besides the migrate backup. Report a vulnerability privately as described in [SECURITY.md](https://github.com/volkanncicek/keyexec/blob/main/SECURITY.md).
 
 ## Troubleshooting
 
 - **A server does not connect after the migration.** Run `keyexec doctor`: a `MISSING` entry is one the store does not hold; store it with `keyexec set <entry>`. To see why a server will not start, run its `command` and `args` from the config in a terminal: keyexec says what is wrong before it starts anything.
 - **`keyexec` exits 4.** The credential store refused or is locked; on macOS, unlock the login Keychain. Over SSH the login Keychain usually stays locked: `doctor` and `list`, which read no value, still work, but a server started there cannot get its token. On Linux keyexec refuses to run rather than fall back to a plaintext store.
 - **macOS asks for your password.** Entries keyexec wrote are read without a prompt, because the Keychain lets the program that created an item read it. Deleting an entry asks for your login password, and a different Python executable, for instance after a `uv tool upgrade` that replaces it, may be asked to confirm access.
-- **A value is refused as too long.** Windows Credential Manager holds at most 2560 bytes per entry.
+- **A value is refused as too long.** Credential Manager limits the size of one entry; [Platform notes](#platform-notes) has the number.
 
 ## Undoing it
 
@@ -112,7 +104,7 @@ For everything: undo each server, delete each entry `keyexec list` shows, then `
 
 ## Platform notes
 
-**Windows.** Each entry is a generic credential with the target `keyexec:<name>`, kept on this machine only rather than roaming with a domain profile; `cmdkey /list` shows the names without the values. When Claude Code exits, or keyexec is killed outright, the server and everything it started end with it.
+**Windows.** Each entry is a generic credential with the target `keyexec:<entry>`, kept on this machine only rather than roaming with a domain profile, and holding at most 2560 bytes; `cmdkey /list` shows the names without the values. When Claude Code exits, or keyexec is killed outright, the server and everything it started end with it.
 
 **macOS.** Each entry is a generic password in the login Keychain with the service `keyexec` and the entry name as account. An update changes the item in place, so an "Always Allow" survives a rotated token. `run` forwards SIGINT, SIGTERM and SIGHUP to the server.
 
@@ -120,7 +112,7 @@ For everything: undo each server, delete each entry `keyexec list` shows, then `
 
 ## Development
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and the checks CI runs, and [docs/design.md](docs/design.md) for why the code is shaped the way it is.
+See [CONTRIBUTING.md](https://github.com/volkanncicek/keyexec/blob/main/CONTRIBUTING.md) for setup and the checks CI runs, and [docs/design.md](https://github.com/volkanncicek/keyexec/blob/main/docs/design.md) for why the code is shaped the way it is.
 
 ## Not affiliated with Anthropic
 
@@ -128,4 +120,4 @@ keyexec is an independent tool for Claude Code users. It is not made, endorsed o
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/volkanncicek/keyexec/blob/main/LICENSE)
