@@ -1,5 +1,10 @@
 # Backlog
 
+## Next
+
+- [ ] **Let `set` take a value straight from Bitwarden.** A new machine fills every entry by hand today: `set` reads only a TTY prompt, so each token is copied out of Bitwarden and typed in. A mode such as `keyexec set <entry> --from-bitwarden <item-id> <field>` that runs `bw get item` itself (requiring an unlocked `BW_SESSION`) would keep the rule that a secret never passes through argv or a pipe the user controls, and turn a machine's setup into one command per entry, or one `import` over a mapping file. Raised by the dotfiles repo, whose `docs/new-machine.md` carries the manual step this would replace. Next: decide between per-entry `--from-bitwarden` and a mapping-file `import`, then check how `bw` reports a locked vault so the command fails clearly.
+- [ ] **Serve a kubeconfig token as an exec credential.** kubeconfig can fetch a token from a command (`users[].user.exec`, which expects an `ExecCredential` JSON on stdout), so a `keyexec kube-credential <entry>` printing that object would move a cluster token out of `~/.kube/config` the way `run` moved MCP tokens out of `~/.claude.json`. Next: check the `client.authentication.k8s.io/v1` ExecCredential shape and whether kubectl and k9s cache it.
+
 ## Later
 
 - [ ] **Support Linux through the Secret Service.** keyexec refuses to run on Linux today. A desktop session has an unlocked Secret Service that `store.backend()` could reach the way `wincred.py` and `keychain.py` reach theirs, without a runtime dependency; a headless machine usually has none unlocked, and there it keeps refusing rather than falling back to a file. Next: choose between libsecret through ctypes and the D-Bus API directly, and give `tests/test_os_store.py` a Linux runner. **Trigger:** a Linux machine with a desktop session that runs Claude Code with MCP tokens to move.
