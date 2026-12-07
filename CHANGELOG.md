@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-07
 
 ### Added
 
@@ -42,5 +42,6 @@ First public release.
 - `--version`.
 - `migrate` plans, and with `--apply` performs, the move of plaintext tokens from user- and local-scope servers in `~/.claude.json` into the credential store, with a hash check against concurrent writes, a backup other users cannot read, and an atomic rewrite. Secrets are found by name, with the rules scored against the MCP Registry's `isSecret` labels by `scripts/measure_migrate.py`, and by value for vendor token formats and URLs carrying a password.
 
+[0.2.0]: https://github.com/volkanncicek/keyexec/releases/tag/v0.2.0
 [0.1.1]: https://github.com/volkanncicek/keyexec/releases/tag/v0.1.1
 [0.1.0]: https://github.com/volkanncicek/keyexec/releases/tag/v0.1.0

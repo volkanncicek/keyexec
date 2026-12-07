@@ -1,6 +1,6 @@
 [project]
 name = "keyexec"
-version = "0.1.1"
+version = "0.2.0"
 description = "Keep MCP server tokens in the OS credential store and inject them only at launch."
 readme = "README.md"
 requires-python = ">=3.11"
