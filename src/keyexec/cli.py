@@ -1,6 +1,7 @@
 import argparse
 import getpass
 import json
+import re
 import shutil
 import sys
 from collections.abc import Callable
@@ -8,7 +9,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any, NoReturn
 
-from keyexec import doctor, inject, migrate, store
+from keyexec import credential, doctor, inject, migrate, store
 from keyexec.config import JSONObject, Scope, default_config_path
 from keyexec.errors import ErrorCode, KeyexecError, MissingSecretError, UsageError
 
@@ -37,12 +38,51 @@ class Parser(argparse.ArgumentParser):
         raise UsageError(message)
 
 
+def _vocabulary(parser: argparse.ArgumentParser) -> set[str]:
+    words: set[str] = set()
+    for action in parser._actions:
+        words.update(action.option_strings)
+        # dest and metavar label argparse's own messages ("argument format: ...").
+        words.add(action.dest)
+        if isinstance(action.metavar, str):
+            words.add(action.metavar)
+        if isinstance(action, argparse._SubParsersAction):
+            for name, subparser in action.choices.items():
+                words.add(name)
+                words |= _vocabulary(subparser)
+        elif action.choices:
+            words.update(str(choice) for choice in action.choices)
+    return words
+
+
+def _redact(message: str, argv: list[str], vocabulary: set[str]) -> str:
+    # argparse quotes a bad choice and lists unrecognized arguments verbatim, so a token pasted in the wrong place would reach kubectl's terminal or Claude Code's MCP log.
+    # Only keyexec's own words stay readable, so "invalid choice ... (choose from 'kubernetes')" still says what to type; a token can start with "-", so looking like a flag is not enough.
+    hidden: set[str] = set()
+    for arg in argv:
+        flag, sep, value = arg.partition("=")
+        if arg not in vocabulary:
+            hidden.add(value if sep and flag in vocabulary else arg)
+    # The repr form too: argparse quotes a bad choice with %r, which doubles a backslash.
+    lengths = {form: len(secret) for secret in hidden - {""} for form in (secret, repr(secret)[1:-1])}
+    if not lengths:
+        return message
+    # One pass over one alternation, longest first, so a short argument never matches inside a placeholder already written.
+    alternation = "|".join(map(re.escape, sorted(lengths, key=len, reverse=True)))
+    return re.sub(rf"(?<![\w-])(?:{alternation})(?![\w-])", lambda match: f"<{lengths[match.group()]} chars>", message)
+
+
 def stdin_is_tty() -> bool:
     return sys.stdin.isatty()
 
 
 def stdout_is_tty() -> bool:
     return sys.stdout.isatty()
+
+
+def read_stdin() -> bytes:
+    # Bytes, decoded as UTF-8 below: outside UTF-8 mode, text-mode stdin decodes a pipe with the locale's code page on Windows.
+    return sys.stdin.buffer.read()
 
 
 def find_keyexec() -> str | None:
@@ -68,9 +108,10 @@ def build_parser() -> Parser:
     parser.add_argument("--version", action="version", version=f"keyexec {metadata.version('keyexec')}")
     sub = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
-    p = sub.add_parser("set", parents=[common], help="store a secret, typed at a TTY prompt")
+    p = sub.add_parser("set", parents=[common], help="store a secret, typed at a TTY prompt or piped in with --stdin")
     p.add_argument("name", metavar="entry")
     p.add_argument("--force", action="store_true", help="overwrite an existing entry")
+    p.add_argument("--stdin", action="store_true", help="read the value from a pipe instead of a prompt; one trailing newline is dropped")
 
     sub.add_parser("list", parents=[common], help="list entry names; never values")
 
@@ -87,6 +128,10 @@ def build_parser() -> Parser:
 
     p = sub.add_parser("headers", help="print HTTP headers as JSON for Claude Code's headersHelper")
     p.add_argument("--header", action="append", required=True, metavar="Name=template", help="{entry} is replaced; {{ and }} are literal braces; repeatable")
+
+    p = sub.add_parser("credential", help="print an entry in a tool's credential-plugin format, such as kubectl's ExecCredential")
+    p.add_argument("format", choices=sorted(credential.FORMATS))
+    p.add_argument("name", metavar="entry")
 
     sub.add_parser("doctor", parents=[common, config], help="check every keyexec reference in the Claude Code config")
 
@@ -120,17 +165,43 @@ def _where(server: str, scope: Scope, project: str | None) -> str:
     return server if scope is Scope.USER else f"{server} (local to {project})"
 
 
-def cmd_set(args: argparse.Namespace) -> Result:
-    store.validate_name(args.name)
-    if not stdin_is_tty():
-        raise UsageError("set reads the value from a TTY prompt only; it never reads from a pipe or the command line", ErrorCode.NOT_A_TTY)
-    if store.get_secret(args.name) is not None and not args.force:
-        raise UsageError(f"entry {args.name!r} exists; pass --force to overwrite it", ErrorCode.ENTRY_EXISTS)
-    value = store.validate_value(_ask(getpass.getpass, f"Value for {args.name}: "))
+def _piped_value() -> str:
+    try:
+        # utf-8-sig: Windows PowerShell 5.1 with a UTF-8 $OutputEncoding starts a pipe with a BOM, which would otherwise be stored as an invisible first character.
+        value = read_stdin().decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise UsageError("the piped value is not UTF-8") from None
+    # One line ending, which echo and PowerShell add to a string they pipe (sops --extract and bw print the value bare); anything else is part of the value.
+    for ending in ("\r\n", "\n", "\r"):
+        if value.endswith(ending):
+            return value.removesuffix(ending)
+    return value
+
+
+def _prompted_value(name: str) -> str:
+    value = store.validate_value(_ask(getpass.getpass, f"Value for {name}: "))
     if _ask(getpass.getpass, "Repeat to confirm: ") != value:
         raise UsageError("the two values did not match", ErrorCode.MISMATCH)
+    return value
+
+
+def cmd_set(args: argparse.Namespace) -> Result:
+    store.validate_name(args.name)
+    if args.stdin and stdin_is_tty():
+        raise UsageError("--stdin reads a pipe; at a terminal, leave it out and type the value at the prompt", ErrorCode.STDIN_IS_A_TTY)
+    if not args.stdin and not stdin_is_tty():
+        raise UsageError("set prompts on a TTY; pass --stdin to read the value from a pipe. It never reads one from the command line", ErrorCode.NOT_A_TTY)
+    if store.get_secret(args.name) is not None and not args.force:
+        raise UsageError(f"entry {args.name!r} exists; pass --force to overwrite it", ErrorCode.ENTRY_EXISTS)
+    value = _piped_value() if args.stdin else _prompted_value(args.name)
     store.set_secret(args.name, value)
-    return {"ok": True, "name": args.name}, f"Stored {args.name}."
+    # The length and the warning are the only sign of what a pipe delivered, so a producer that printed its error or a whole JSON item to stdout is noticed here rather than at the next launch.
+    payload: JSONObject = {"ok": True, "name": args.name, "length": len(value)}
+    if store.has_control_character(value):
+        payload["warnings"] = [
+            "the value holds a line break or another control character: `credential` refuses it, and `run` and `headers` pass it on as it is"
+        ]
+    return payload, f"Stored {args.name} ({len(value)} characters)."
 
 
 def cmd_list(args: argparse.Namespace) -> Result:
@@ -217,7 +288,18 @@ def main(argv: list[str] | None = None) -> int:
         head, tail = argv[:split], argv[split + 1 :]
     as_json = "--json" in head or not stdout_is_tty()
     try:
-        args = build_parser().parse_args(head)
+        parser = build_parser()
+        # Collected before parsing: if argparse's internals ever change, the failure surfaces here rather than inside the handler, whose traceback would print the unredacted message.
+        vocabulary = _vocabulary(parser)
+        try:
+            args = parser.parse_args(head)
+        except UsageError as exc:
+            message = _redact(exc.message, head, vocabulary)
+            if message != exc.message:
+                message += " (arguments other than keyexec's own words are shown by their length)"
+            if head[:1] == ["run"] and exc.message.startswith("unrecognized arguments"):
+                message += "; put the command after `--`: keyexec run --env VAR=entry -- COMMAND [ARGS...]"
+            raise UsageError(message, exc.code) from None
         if args.command == "run":
             return inject.run(args.env, tail or [])
         if tail is not None:
@@ -225,6 +307,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "headers":
             # Always JSON: Claude Code parses this output, and a TTY check would only matter to a human debugging it.
             print(json.dumps(inject.render_headers(args.header)))
+            return 0
+        if args.command == "credential":
+            # Always JSON, like headers: the tool that runs it parses stdout.
+            print(json.dumps(credential.render(args.format, args.name)))
             return 0
         payload, text = COMMANDS[args.command](args)
         if not as_json:

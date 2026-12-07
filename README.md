@@ -33,6 +33,21 @@ keyexec reads the user and local scopes in `~/.claude.json`. A repo's `.mcp.json
 
 `run` is not tied to MCP: `keyexec run --env GH_TOKEN=github-token -- gh pr status` gives any command a token without it sitting in your shell profile.
 
+A kubeconfig can take its token from keyexec too. kubectl, k9s and other client-go tools run the command and read the token from its output, so `~/.kube/config` holds an entry name instead of the token:
+
+```yaml
+users:
+- name: my-cluster-user
+  user:
+    exec:
+      apiVersion: client.authentication.k8s.io/v1
+      command: C:\Users\me\.local\bin\keyexec.exe   # the absolute path, as migrate writes it
+      args: [credential, kubernetes, my-cluster-token]
+      interactiveMode: Never
+```
+
+kubectl reads the store once per command; a long-running client such as k9s keeps the token until the server rejects it, rather than reading the store on every request. If a kuberc sets `credentialPluginPolicy` to `Allowlist` (Kubernetes 1.35 and later), add keyexec to `credentialPluginAllowlist`.
+
 ## Quickstart
 
 You need [uv](https://docs.astral.sh/uv/) (it fetches a suitable Python) and Claude Code on Windows or macOS.
@@ -58,11 +73,13 @@ If the plan is empty, no token was found in plaintext. If `--apply` stops becaus
 To add a server by hand, store the token first, then point the server at keyexec:
 
 ```shell
-keyexec set github-token     # prompts for the value; never read from argv or a pipe
+keyexec set github-token     # prompts for the value; never read from argv
 claude mcp add github -- keyexec run --env GITHUB_TOKEN=github-token -- <server command> [args...]
 ```
 
 A rotated token is replaced with `keyexec set <entry> --force`; the config does not change.
+
+When the value already lives in another store, pipe it in with `--stdin`, so it never reaches the screen or the clipboard: `sops decrypt --extract '["github"]["token"]' secrets.json | keyexec set github-token --stdin`, or `bw get password <item-id> | keyexec set github-token --stdin`. A value is never taken from the command line.
 
 ## Install and upgrade
 
@@ -74,7 +91,7 @@ Releases are built by GitHub Actions and published to PyPI through trusted publi
 
 ## Commands
 
-Besides `migrate` and `doctor`, `set`, `list` and `delete` manage entries by hand, and `run` and `headers` are what a rewritten config calls. The commands that report something print JSON when their output is piped. [docs/cli.md](https://github.com/volkanncicek/keyexec/blob/main/docs/cli.md) lists every command with its flags, and has the JSON formats, the exit codes, and exactly what `migrate` treats as a secret, how it names entries and what it skips.
+Besides `migrate` and `doctor`, `set`, `list` and `delete` manage entries by hand, `run` and `headers` are what a rewritten config calls, and `credential` is what a kubeconfig calls. The commands that report something print JSON when their output is piped. [docs/cli.md](https://github.com/volkanncicek/keyexec/blob/main/docs/cli.md) lists every command with its flags, and has the JSON formats, the exit codes, and exactly what `migrate` treats as a secret, how it names entries and what it skips.
 
 ## Security model
 
@@ -83,7 +100,7 @@ What it protects against: tokens sitting in plaintext in `~/.claude.json`, and l
 What it does **not** protect against:
 
 - **Any process running as you can read the credential store.** On Windows, Credential Manager entries are readable by every process of the logged-in user without a prompt; on macOS the Keychain may prompt per application, but "Always Allow" removes that barrier. An agent with shell access can read an entry with a few lines of code.
-- A running server holds its token in its environment, visible to same-user tools that inspect process environments.
+- A running server holds its token in its environment, visible to same-user tools that inspect process environments. `headers` and `credential` print theirs to whatever runs them, which is exactly what Claude Code and kubectl need, and exactly what an agent with a shell could also run.
 - The migrate backup holds the plaintext tokens until you delete it.
 - A secret passed in a server's command-line arguments rather than `env` or `headers` is not moved; `migrate` warns when it sees one.
 

@@ -40,8 +40,8 @@ dev = [
     "pyright[nodejs]>=1.1.414",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
-    # ty is 0.0.x and states its diagnostics may change in any release, so it is pinned exactly and runs beside pyright rather than instead of it.
-    "ty==0.0.112",
+    # ty's minor releases may add type errors (https://docs.astral.sh/ty/reference/versioning/), so it is pinned to its minor and runs beside pyright rather than instead of it.
+    "ty~=1.2.0",
 ]
 
 [tool.ruff]
