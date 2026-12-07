@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `credential kubernetes <entry>` prints the entry as a `client.authentication.k8s.io/v1` `ExecCredential`, so a kubeconfig's `users[].user.exec` can take its token from the credential store instead of holding it in plaintext; kubectl, k9s and other client-go tools read it.
+- `set --stdin` reads the value from a pipe, so a token kept in another store (`sops decrypt --extract ... |`, `bw get password ... |`) moves into keyexec without reaching the screen, the clipboard or the command line. It refuses a terminal and drops one trailing line ending and a leading UTF-8 BOM.
+
+### Changed
+
+- `set` reports the stored value's length (`"length"` in JSON) and warns when the value keeps a line break or another control character, so a producer that wrote its error or a whole item to stdout is noticed when the value is stored.
+- `set` refuses a whitespace-only value or one holding NUL, which no environment variable or header can carry; `run`, `headers` and `credential` treat an entry holding only whitespace as missing, and `migrate` leaves such a value in place, skipping a NUL-holding one with its reason in the plan.
+
+### Fixed
+
+- A parse error no longer repeats the arguments it complains about: argparse quoted an invalid choice and listed unrecognized arguments verbatim, so a token pasted in the wrong place reached the terminal or an MCP log. Each one is now replaced by its length; keyexec's own command, option and format names stay readable, and `run` without `--` says where the command goes.
+
 ## [0.1.1] - 2026-11-30
 
 No code changes; the release carries the corrected README to the PyPI page.

@@ -12,10 +12,10 @@ The threat model, including what keyexec does **not** protect against, is in the
 
 - **The OS credential store.** One item per entry in Windows Credential Manager or the login Keychain, laid out as the README's Platform notes describe. `list` reads entry names only, never values.
 - **`~/.claude.json`, or the file given with `--config`.** `doctor` and `migrate` read it. Only `migrate --apply` writes it, after re-checking its hash, through a temp file and an atomic replace, and only after writing a backup beside it whose permissions `docs/cli.md` gives per OS. **That backup holds the plaintext tokens** until you delete it; if the rewrite fails, keyexec removes it again, since the config was left untouched.
-- **Error messages.** They never repeat an argument you passed, so a token pasted where an entry name belongs does not reach Claude Code's MCP logs through keyexec's stderr.
+- **Error messages.** They never repeat an argument that fails validation, so a token pasted where an entry name belongs does not reach Claude Code's MCP logs or kubectl's terminal through keyexec's stderr. A missing entry is named, and a token that happens to be a valid entry name is the one exception (`docs/design.md` says why).
 - **The command you give `run`.** It is resolved through `PATH` and started with the parent environment plus the injected variables. On Windows keyexec first joins a kill-on-close job object (`winjob.py`) so the command and its descendants end when keyexec does.
 - **Nothing on the network.** keyexec makes no network requests of its own.
 
 ## Scope
 
-Anything that makes keyexec print, log or write a secret value; read a value from somewhere other than the credential store or a TTY prompt; write the config without the hash check and backup; or inject a value into a process other than the one named after `--` is in scope. The OS credential store's own access model, and what an MCP server does with a token once it has it, are not.
+Anything that makes keyexec print, log or write a secret value; read a value from somewhere other than the credential store, a TTY prompt or the pipe `set --stdin` reads; write the config without the hash check and backup; or inject a value into a process other than the one named after `--` is in scope. The OS credential store's own access model, and what an MCP server does with a token once it has it, are not.

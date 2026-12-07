@@ -35,7 +35,7 @@ The tests never touch your credential store or your `~/.claude.json`: an autouse
 Most mistakes here announce themselves: a test fails, or ruff, ty or pyright complains. These four may not.
 
 - **`inject.run` writes nothing to stdout.** It is the MCP server's stdio stream. A stray print does not fail a test that does not look; it makes Claude Code report a server that never answered.
-- **No secret value reaches any output.** Plans and results carry entry names and value lengths, never values, and never a server's original `args`. Values come from a TTY prompt only.
+- **No secret value reaches any output.** Plans and results carry entry names and value lengths, never values, and never a server's original `args`. Values come from a TTY prompt, or from a pipe with `set --stdin`, never from argv.
 - **The OS store is reached only through `store.backend()`.** That is the seam the test fixture replaces; code that reaches Credential Manager or the Keychain any other way would run against your real credentials under test.
 - **`migrate --apply` re-checks the config hash right before writing.** Claude Code rewrites `~/.claude.json` while it runs; applying a stale plan would silently drop its changes.
 

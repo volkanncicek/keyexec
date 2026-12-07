@@ -49,6 +49,7 @@ class SkipReason(StrEnum):
     INVALID_HEADER = "not a valid HTTP header name"
     TOO_LONG = "value too long for the credential store"
     NO_COMMAND = "no command to wrap"
+    NUL = "value holds a NUL character"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -176,8 +177,8 @@ def _candidates(server: JSONObject) -> tuple[Kind, dict[str, str]]:
     block = server.get("headers" if kind is Kind.HEADER else "env")
     if not isinstance(block, dict):
         return kind, {}
-    # A `${VAR}` value names a variable set elsewhere; there is no token here to move.
-    return kind, {k: v for k, v in block.items() if isinstance(v, str) and v and "${" not in v and is_secret(k, v)}
+    # A `${VAR}` value names a variable set elsewhere, and whitespace alone is no token (the store refuses it), so neither has anything to move.
+    return kind, {k: v for k, v in block.items() if isinstance(v, str) and v.strip() and "${" not in v and is_secret(k, v)}
 
 
 def is_secret(key: str, value: str) -> bool:
@@ -198,6 +199,9 @@ def _token_in_args(server: JSONObject) -> bool:
 def _skip_reason(server: JSONObject, kind: Kind, key: str, secret: str) -> SkipReason | None:
     if not store.fits(secret):
         return SkipReason.TOO_LONG
+    # The store refuses it, and refusing at apply time would fail the run after storing the entries before it.
+    if chr(0) in secret:
+        return SkipReason.NUL
     if kind is Kind.HEADER and "headersHelper" in server:
         return SkipReason.HELPER_SET
     if kind is Kind.ENV and not (isinstance(server.get("command"), str) and isinstance(server.get("args", []), list)):

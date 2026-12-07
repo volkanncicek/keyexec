@@ -287,6 +287,23 @@ def test_value_past_the_store_limit_is_skipped_not_half_migrated(tmp_path, keyex
     assert json.loads(path.read_text(encoding="utf-8"))["mcpServers"]["jwt"]["env"] == {"SERVICE_TOKEN": "x" * 3000}
 
 
+def test_values_the_store_refuses_are_decided_at_plan_time(tmp_path, keyexec_exe):
+    # The store refuses both; found only at apply time, they failed the run after storing the entries before them.
+    nul = f"abc{chr(0)}def"
+    servers = {
+        "aaa": {"command": "n", "env": {"GITHUB_TOKEN": GH_TOKEN}},
+        "nul": {"command": "n", "env": {"SERVICE_TOKEN": nul}},
+        "ws": {"command": "n", "env": {"SERVICE_TOKEN": "   "}},
+    }
+    path = write_config(tmp_path, {"mcpServers": servers})
+    plan = migrate.build_plan(path, str(keyexec_exe))
+    assert {i.server: i.reason for i in plan.items} == {"aaa": None, "nul": "value holds a NUL character"}
+    migrate.apply_plan(plan)
+    assert store.list_names() == ["aaa-github_token"]
+    data = json.loads(path.read_text(encoding="utf-8"))["mcpServers"]
+    assert (data["nul"]["env"], data["ws"]["env"]) == ({"SERVICE_TOKEN": nul}, {"SERVICE_TOKEN": "   "})
+
+
 @pytest.mark.parametrize(
     ("key", "value", "expected"),
     [

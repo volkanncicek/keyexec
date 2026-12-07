@@ -43,13 +43,22 @@ def fits(value: str) -> bool:
 
 
 def validate_value(value: str) -> str:
-    if not value:
+    # Whitespace alone is as empty as nothing: an HTTP client trims it to no token at all.
+    if not value.strip():
         raise UsageError("refusing to store an empty value", ErrorCode.EMPTY_VALUE)
+    if "\x00" in value:
+        # No environment variable or header can carry it: run would fail at launch with a traceback rather than an error.
+        raise UsageError("the value holds a NUL character, which no environment variable or header can carry", ErrorCode.CONTROL_CHARACTER)
     if not fits(value):
         raise UsageError(
             f"the value is {len(value.encode('utf-8'))} bytes; the credential store holds at most {backend().MAX_VALUE_BYTES}", ErrorCode.VALUE_TOO_LONG
         )
     return value
+
+
+def has_control_character(value: str) -> bool:
+    # The set Go's HTTP client refuses in a header value: every C0 control but tab, and DEL.
+    return any((char < " " and char != "\t") or char == "\x7f" for char in value)
 
 
 def get_secret(name: str) -> str | None:
@@ -70,12 +79,12 @@ def delete_secret(name: str) -> None:
 
 
 def resolve(names: list[str]) -> tuple[dict[str, str], list[str]]:
-    """Every name is looked up before any is used, so a caller refuses as a whole rather than start a server with half its secrets; an empty value counts as missing."""
+    """Every name is looked up before any is used, so a caller refuses as a whole rather than start a server with half its secrets; an empty or whitespace-only value counts as missing."""
     found: dict[str, str] = {}
     missing: list[str] = []
     for name in dict.fromkeys(names):
         value = get_secret(name)
-        if value:
+        if value and value.strip():
             found[name] = value
         else:
             missing.append(name)
