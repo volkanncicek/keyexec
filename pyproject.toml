@@ -41,7 +41,7 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.6",
     # ty's minor releases may add type errors (https://docs.astral.sh/ty/reference/versioning/), so it is pinned to its minor and runs beside pyright rather than instead of it.
-    "ty~=1.2.0",
+    "ty>=1.2,<1.5",
 ]
 
 [tool.ruff]
