@@ -1,5 +1,10 @@
 # Backlog
 
+## Next
+
+- [ ] **Take the two green Dependabot PRs, and fix the ty requirement in the first.** PR 16 (prek, ruff, ty) rewrites `ty~=1.2.0` to `ty>=1.2,<1.5`, which neither pins the minor nor lets the next one in. `uv.lock` is the pin, so a plain lower bound says the same thing without the upper limit that has to be moved each time. prek 0.6 changes the exit code only of `prek run` with hook names and `--hook-stage`, and of `prek update --repo`; check that no script here uses either. PR 14 only moves setup-uv within 10.4. Next: merge 16, set `ty>=1.4` in a follow-up change with `uv lock`, then let Dependabot rebase 14 and merge it.
+- [ ] **Type-check the scripts pyright skips.** `[tool.pyright] include` is `["src", "tests"]`, so `docs/demo.py` and `scripts/measure_migrate.py` are checked by ty alone, while the repo standard wants both checkers on every `.py`. Measured on 2026-12-25; `python ~/.claude/skills/repo-standard/audit.py keyexec` re-measures it. Next: add `docs` and `scripts` to `include`, run `uv run pyright`, and fix what it reports without adding ignores.
+
 ## Later
 
 - [ ] **Add a second `credential` format.** `credential` takes the format as a parameter so another token-from-a-command contract (git's credential helper, AWS `credential_process`) is one function in `credential.py`; only `kubernetes` exists because only it has a token here to move. Next: verify the tool's current output shape in its own docs, add the function and its test. **Trigger:** a plaintext token in a tool whose config can call a credential command.
