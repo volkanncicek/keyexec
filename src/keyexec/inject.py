@@ -1,6 +1,5 @@
 import os
 import re
-import shutil
 import signal
 import string
 import subprocess
@@ -8,6 +7,7 @@ import sys
 
 from keyexec import store, winjob
 from keyexec.errors import CommandNotFoundError, MissingSecretError, UsageError
+from keyexec.lookup import find_executable
 
 ENV_VAR_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 HEADER_NAME_RE = re.compile(r"^[A-Za-z0-9!#$%&'*+.^_`|~-]+$")
@@ -77,11 +77,13 @@ def run(mappings: list[str], command: list[str]) -> int:
         raise UsageError("run needs `-- COMMAND [ARGS...]` after the --env mappings")
     env = build_env(mappings)
     # A bare name like `npx` is a .cmd shim on Windows, which CreateProcess will not find without the extension.
-    executable = shutil.which(command[0], path=env.get("PATH"))
+    executable = find_executable(command[0], env.get("PATH"))
     if executable is None:
         raise CommandNotFoundError(f"command not found: {command[0]}")
     argv = [executable, *command[1:]]
     if sys.platform == "win32":
+        # A .cmd shim starts its interpreter by bare name (`node`), and cmd.exe would take that from the current directory first.
+        env.setdefault("NoDefaultCurrentDirectoryInExePath", "1")
         winjob.bind_descendants_to_this_process()
         child = subprocess.Popen(argv, env=env)
         try:

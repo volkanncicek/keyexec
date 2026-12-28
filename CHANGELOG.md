@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Security
+
+- On Windows, `run` and `migrate` look up a bare command name only in the absolute folders on `PATH`, no longer in the current directory. `run` also sets `NoDefaultCurrentDirectoryInExePath=1` for the command, so a `.cmd` shim does not start its interpreter from the current directory either.
+- `migrate --apply` on a symlinked config rewrites the file the link points to and keeps the link. The backup is written beside that file, and `doctor` looks for it there.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added

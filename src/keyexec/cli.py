@@ -1,8 +1,8 @@
 import argparse
 import getpass
 import json
+import os
 import re
-import shutil
 import sys
 from collections.abc import Callable
 from importlib import metadata
@@ -12,6 +12,7 @@ from typing import Any, NoReturn
 from keyexec import credential, doctor, inject, migrate, store
 from keyexec.config import JSONObject, Scope, default_config_path
 from keyexec.errors import ErrorCode, KeyexecError, MissingSecretError, UsageError
+from keyexec.lookup import find_executable
 
 EXIT_CODES = [
     (0, "success"),
@@ -87,7 +88,7 @@ def read_stdin() -> bytes:
 
 def find_keyexec() -> str | None:
     # absolute(), not resolve(): the PATH shim survives a `uv tool upgrade`, the symlink target inside the tool venv may not. On Windows argv[0] can lack `.exe`.
-    for candidate in (shutil.which("keyexec"), sys.argv[0], f"{sys.argv[0]}.exe"):
+    for candidate in (find_executable("keyexec", os.environ.get("PATH")), sys.argv[0], f"{sys.argv[0]}.exe"):
         if candidate and Path(candidate).is_file() and Path(candidate).stem.lower() == "keyexec":
             return str(Path(candidate).absolute())
     return None

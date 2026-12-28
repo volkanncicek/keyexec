@@ -92,6 +92,8 @@ def _keyexec_use(server: JSONObject) -> tuple[Transport, list[str]] | None:
 
 def diagnose(path: Path) -> Report:
     _, data = read_config(path)
+    # migrate writes its backup beside the file a symlink points to.
+    path = path.resolve()
     # Names, not values: existence is all doctor needs, and on macOS each value read can raise a Keychain prompt.
     stored = set(store.list_names())
     checks = []
