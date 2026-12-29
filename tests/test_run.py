@@ -62,6 +62,14 @@ def test_run_unknown_command_is_127():
     assert cli.main(["run", "--env", "X=acme", "--", "definitely-not-a-real-command-xyz"]) == 127
 
 
+def test_an_assignment_in_place_of_the_command_is_not_echoed(capfd):
+    assert cli.main(["run", "--", "ACME_TOKEN=FIXTURESECRET", "npx"]) == 127
+    out, err = capfd.readouterr()
+    assert out == ""
+    assert "--env" in err
+    assert "FIXTURESECRET" not in err
+
+
 def test_double_dash_rejected_for_other_commands():
     assert cli.main(["list", "--", "x"]) == 2
 

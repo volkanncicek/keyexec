@@ -68,7 +68,7 @@ Output is JSON when stdout is not a TTY or `--json` is given, human text otherwi
 
 **Entry names.** `<server>-<key>`, lowercased, other characters replaced with `-`, at most 64 characters, cutting the server part rather than the key. Leading words of the key that the server name already has are dropped (`github` with `GITHUB_TOKEN` gives `github-token`), unless two keys of one server would then share a name (`jira-confluence` keeps `jira_personal_token` and `confluence_personal_token`). The same token under the same server name in several scopes shares one entry; the same name with different values is refused. A header of the form `Bearer|Basic|Token <value>` keeps its scheme in the template and stores only the value.
 
-**Skipped, with the reason in the plan:** a header on a server that already has a `headersHelper`; an env value on a server already wrapped by keyexec; a stdio server with no `command`; a header name that would need shell quoting or is not a valid HTTP header name; a value longer than the store holds (the README's Platform notes give the limit); a value holding NUL, which the store refuses.
+**Skipped, with the reason in the plan:** a header on a server that already has a `headersHelper`; an env value on a server already wrapped by keyexec; a stdio server with no `command`; a header name that would need shell quoting or is not a valid HTTP header name; an environment variable name that `run` does not take, such as one with a hyphen; a value longer than the store holds (the README's Platform notes give the limit); a value holding NUL, which the store refuses.
 
 **`--apply`** asks for confirmation on a TTY and needs `--yes` otherwise. It aborts before any write if the installed `keyexec` cannot be found, if an entry already holds a different value (unless `--force`), or if the config changed since the plan was made. It then stores the values, writes a backup `<config>.keyexec-backup-<timestamp>` (mode 0600 on macOS; on Windows it takes the profile folder's ACL, which keeps out other ordinary users but not administrators or SYSTEM), writes the new config to a temp file, checks the config's hash again and replaces it atomically. A write by Claude Code in the instant between that last check and the replace would be lost; anything earlier aborts the run. If the replace fails, the config is untouched and the backup is removed.
 
@@ -89,7 +89,7 @@ Output is JSON when stdout is not a TTY or `--json` is given, human text otherwi
     "entry": "<proposed entry name>",
     "value_length": <int>,
     "status": "migrate" | "skipped",
-    "reason": null | "headersHelper already set" | "already wrapped by keyexec" | "no command to wrap" | "header name needs shell quoting" | "not a valid HTTP header name" | "value too long for the credential store" | "value holds a NUL character",
+    "reason": null | "headersHelper already set" | "already wrapped by keyexec" | "no command to wrap" | "header name needs shell quoting" | "not a valid HTTP header name" | "not a valid environment variable name" | "value too long for the credential store" | "value holds a NUL character",
     "template": null | "<header template>"
   }],
   "servers": [

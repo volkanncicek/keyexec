@@ -8,7 +8,6 @@ import sys
 from collections.abc import Generator
 from contextlib import contextmanager
 from ctypes import c_bool, c_char_p, c_int32, c_long, c_uint32, c_void_p
-from ctypes.util import find_library
 
 from keyexec.errors import StoreError
 
@@ -20,8 +19,9 @@ MAX_VALUE_BYTES: int | None = None
 ERR_SEC_ITEM_NOT_FOUND = -25300
 UTF8 = 0x08000100
 
-_security = ctypes.CDLL(find_library("Security"))
-_cf = ctypes.CDLL(find_library("CoreFoundation"))
+# Absolute paths, not ctypes.util.find_library, which tries `Security.framework/Security` relative to the current directory first: a planted file there would run inside keyexec.
+_security = ctypes.CDLL("/System/Library/Frameworks/Security.framework/Security")
+_cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
 
 _cf.CFDictionaryCreate.argtypes = (c_void_p, c_void_p, c_void_p, c_long, c_void_p, c_void_p)
 _cf.CFDictionaryCreate.restype = c_void_p

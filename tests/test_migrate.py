@@ -115,6 +115,12 @@ def test_a_long_server_name_is_cut_not_the_key():
     assert [n.rsplit("-", 1)[1] for n in names.values()] == ["a_token", "b_token"]
 
 
+def test_env_name_that_run_would_reject_is_skipped(tmp_path, keyexec_exe):
+    server = {"command": "npx", "env": {"acme-token": "v"}}
+    plan = migrate.build_plan(write_config(tmp_path, {"mcpServers": {"x": server}}), str(keyexec_exe))
+    assert [(i.status, i.reason) for i in plan.items] == [("skipped", "not a valid environment variable name")]
+
+
 def test_header_name_invalid_for_http_is_skipped(tmp_path, keyexec_exe):
     server = {"type": "http", "url": "https://x.test", "headers": {"X-Api=Key": "v"}}
     plan = migrate.build_plan(write_config(tmp_path, {"mcpServers": {"x": server}}), str(keyexec_exe))
