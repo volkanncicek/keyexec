@@ -279,6 +279,8 @@ def _clashes(items: list[Item]) -> list[str]:
 
 def build_plan(path: Path, keyexec: str | None) -> Plan:
     raw, data = read_config(path)
+    # A symlinked config is rewritten where it points: replacing the link would leave the tokens in its target.
+    path = path.resolve()
     items: list[Item] = []
     servers: list[Preview] = []
     warnings: list[str] = []

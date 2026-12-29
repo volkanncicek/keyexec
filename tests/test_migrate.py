@@ -182,6 +182,24 @@ def test_apply_then_doctor_and_headers_resolve(config, capsys):
     assert json.loads(capsys.readouterr().out) == {"Authorization": f"Bearer {BEARER}", "X-API-Key": API_KEY}
 
 
+@pytest.mark.usefixtures("keyexec_exe", "no_tty")
+def test_apply_through_a_symlink_rewrites_the_file_it_points_to(tmp_path, capsys):
+    (tmp_path / "dotfiles").mkdir()
+    real = write_config(tmp_path / "dotfiles", fixture_data())
+    link = tmp_path / "linked.json"
+    try:
+        link.symlink_to(real)
+    except OSError:
+        pytest.skip("this Windows account may not create symlinks")
+    assert cli.main(["migrate", "--config", str(link), "--apply", "--yes"]) == 0
+    backup = json.loads(capsys.readouterr().out)["backup"]
+    assert link.is_symlink()
+    assert_no_secrets(real.read_text(encoding="utf-8"))
+    assert Path(backup).parent == real.parent
+    assert cli.main(["doctor", "--config", str(link)]) == 0
+    assert json.loads(capsys.readouterr().out)["backups"] == [backup]
+
+
 def test_apply_aborts_when_config_changed(config, keyexec_exe):
     plan = migrate.build_plan(config, str(keyexec_exe))
     config.write_text(config.read_text(encoding="utf-8").replace('"numStartups": 3', '"numStartups": 4'), encoding="utf-8")

@@ -144,8 +144,8 @@ def test_ctrl_c_on_windows_stops_the_child_and_returns_130(monkeypatch):
             Child.terminated = True
 
     monkeypatch.setattr(sys, "platform", "win32")
-    # shutil.which reads sys.platform too (3.12+) and would apply Windows lookup rules on a POSIX runner.
-    monkeypatch.setattr(inject.shutil, "which", lambda command, path=None: command)
+    # The lookup reads sys.platform too and would apply Windows rules on a POSIX runner.
+    monkeypatch.setattr(inject, "find_executable", lambda command, path: command)
     monkeypatch.setattr(subprocess, "Popen", Child)
     assert inject.run([], [sys.executable, "-c", "pass"]) == 130
     assert Child.terminated

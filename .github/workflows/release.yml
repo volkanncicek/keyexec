@@ -11,7 +11,30 @@ env:
   UV_LOCKED: "1"
 
 jobs:
+  verify:
+    # CI runs on pushes to main and on pull requests, never on tags, so a tag on a commit that never reached main would publish code nothing checked.
+    # A job of its own: the hooks and their dependencies are third-party code, which must not share a workspace with the wheel being built.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
+
+      - run: |
+          uv run prek run --all-files --show-diff-on-failure
+          uv run ty check
+          uv run pyright
+          uv run pytest
+
   build:
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -32,14 +55,6 @@ jobs:
           tagged="${GITHUB_REF_NAME#v}"
           declared="$(uv version --short)"
           if [ "$tagged" != "$declared" ]; then echo "Tag $GITHUB_REF_NAME does not match the declared version $declared"; exit 1; fi
-
-      - name: Verify
-        # CI runs on pushes to main and on pull requests, never on tags, so a tag on a commit that never reached main would publish code nothing checked.
-        run: |
-          uv run prek run --all-files --show-diff-on-failure
-          uv run ty check
-          uv run pyright
-          uv run pytest
 
       - name: Build
         # `--no-sources` builds the way an installer from PyPI would, ignoring any local `[tool.uv.sources]` override.
