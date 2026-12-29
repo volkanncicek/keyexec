@@ -13,7 +13,7 @@ from pathlib import Path
 from keyexec import store
 from keyexec.config import JSONObject, Scope, ServerRef, Transport, digest, is_http, is_keyexec, iter_servers, read_config, transport_of
 from keyexec.errors import ConfigError, ErrorCode, UsageError
-from keyexec.inject import HEADER_NAME_RE
+from keyexec.inject import ENV_VAR_RE, HEADER_NAME_RE
 
 # Scored against the MCP Registry's isSecret labels by scripts/measure_migrate.py; docs/design.md has the numbers and the alternatives that were refused.
 SECRET_NAME_RE = re.compile(r"(token|secret|password|passwd|credentials?|key)$|(^|[_-])(pat|pass|pwd)$|passphrase$|^(proxy-)?authorization$", re.IGNORECASE)
@@ -47,6 +47,7 @@ class SkipReason(StrEnum):
     ALREADY_WRAPPED = "already wrapped by keyexec"
     NEEDS_QUOTING = "header name needs shell quoting"
     INVALID_HEADER = "not a valid HTTP header name"
+    INVALID_ENV = "not a valid environment variable name"
     TOO_LONG = "value too long for the credential store"
     NO_COMMAND = "no command to wrap"
     NUL = "value holds a NUL character"
@@ -208,6 +209,9 @@ def _skip_reason(server: JSONObject, kind: Kind, key: str, secret: str) -> SkipR
         return SkipReason.NO_COMMAND
     if kind is Kind.ENV and is_keyexec(server.get("command")):
         return SkipReason.ALREADY_WRAPPED
+    # `run` refuses such a name, so the migrated server would not start.
+    if kind is Kind.ENV and not ENV_VAR_RE.fullmatch(key):
+        return SkipReason.INVALID_ENV
     if kind is Kind.HEADER and SHELL_UNSAFE_RE.search(key):
         return SkipReason.NEEDS_QUOTING
     # `headers` would split `a=b` at its first `=` and send header `a`, so a key it cannot take is skipped here, not mangled at launch.

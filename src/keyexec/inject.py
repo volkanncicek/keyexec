@@ -78,6 +78,9 @@ def run(mappings: list[str], command: list[str]) -> int:
     env = build_env(mappings)
     # A bare name like `npx` is a .cmd shim on Windows, which CreateProcess will not find without the extension.
     executable = find_executable(command[0], env.get("PATH"))
+    if executable is None and "=" in command[0]:
+        # `VAR=token npx`, as a shell takes it: echoing it would put the token in the MCP log.
+        raise CommandNotFoundError("command not found: it starts with an assignment; store the value with `keyexec set` and pass it with --env VAR=entry")
     if executable is None:
         raise CommandNotFoundError(f"command not found: {command[0]}")
     argv = [executable, *command[1:]]
